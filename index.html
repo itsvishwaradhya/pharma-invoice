@@ -660,25 +660,11 @@
           tr.innerHTML = `
             <td class="ui-td tabular-nums text-muted-foreground">${idx + 1}</td>
             <td class="ui-td"><div class="flex items-center gap-2"><span class="ui-badge border-transparent bg-secondary text-secondary-foreground uppercase">${inv.ext.slice(0, 4)}</span><span class="file-title truncate font-medium max-w-[200px]"></span></div></td>
-            <td class="ui-td text-right"><input type="number" class="ui-input h-8 w-24 ml-auto text-right font-medium tabular-nums" min="0.01" max="${MAX_AMOUNT}" step="0.01" value="${inv.amount}" /><span class="row-err mt-0.5 block text-right text-[11px] text-destructive"></span></td>
+            <td class="ui-td text-right tabular-nums font-medium">${fmt2(inv.amount)}</td>
             <td class="ui-td text-right tabular-nums" data-cum="${inv.id}"><span class="cum-val font-semibold">0.00</span><span class="cum-expr block text-[11px] text-muted-foreground"></span></td>
             <td class="ui-td text-right whitespace-nowrap"></td>
           `;
           tr.querySelector(".file-title").textContent = inv.name;
-          const amtInput = tr.querySelector("input");
-          const rowErr = tr.querySelector(".row-err");
-          const applyRowErr = (val) => {
-            const msg = validateRowAmount(val);
-            amtInput.classList.toggle("invalid", Boolean(msg));
-            rowErr.textContent = msg;
-          };
-          applyRowErr(inv.amount);
-          amtInput.addEventListener("input", (e) => {
-            const v = parseFloat(e.target.value);
-            inv.amount = Number.isFinite(v) && v >= 0 ? v : 0;
-            applyRowErr(inv.amount);
-            updateTotals();
-          });
 
           const actionsTd = tr.lastElementChild;
           if (inv.file) {
