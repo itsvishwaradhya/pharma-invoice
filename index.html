@@ -244,7 +244,13 @@
             </div>
           </div>
 
-          <div class="overflow-x-auto rounded-lg border">
+          <!-- Sub-tabs: invoices grid / item-wise aggregates -->
+          <div class="mb-3 flex gap-2" role="tablist" aria-label="Grid views">
+            <button type="button" id="tabInvoicesBtn" class="ui-btn ui-btn-primary ui-btn-sm" role="tab" aria-selected="true">Invoices</button>
+            <button type="button" id="tabItemsBtn" class="ui-btn ui-btn-outline ui-btn-sm" role="tab" aria-selected="false">Item-wise Aggregates</button>
+          </div>
+
+          <div id="gridPanel" class="overflow-x-auto rounded-lg border">
             <table id="gridTable" hidden class="w-full border-collapse">
               <thead class="border-b bg-muted/50">
                 <tr>
@@ -261,6 +267,29 @@
               <i data-lucide="file-text" class="mx-auto mb-2 h-8 w-8 opacity-40"></i>
               <p class="text-sm font-medium text-muted-foreground">No invoices uploaded</p>
             </div>
+          </div>
+
+          <div id="itemsPanel" hidden class="space-y-4">
+            <div>
+              <h3 class="mb-2 text-sm font-semibold">Item-wise Aggregates (across uploaded PDFs)</h3>
+              <div class="overflow-x-auto rounded-lg border">
+                <table class="w-full border-collapse">
+                  <thead class="bg-muted/50"><tr><th class="ui-th text-left">Item Description</th><th class="ui-th text-right">Files</th><th class="ui-th text-right">Qty</th><th class="ui-th text-right">Taxable</th><th class="ui-th text-right">Tax</th><th class="ui-th text-right">Amount</th></tr></thead>
+                  <tbody id="aggItemsBody"></tbody>
+                </table>
+              </div>
+              <button type="button" id="aggLoadMoreBtn" class="ui-btn ui-btn-outline ui-btn-sm mt-2" hidden>Load More</button>
+            </div>
+            <div>
+              <h3 class="mb-2 text-sm font-semibold">By Tax % (across uploaded PDFs)</h3>
+              <div class="overflow-x-auto rounded-lg border">
+                <table class="w-full border-collapse">
+                  <thead class="bg-muted/50"><tr><th class="ui-th text-right">Tax %</th><th class="ui-th text-right">Items</th><th class="ui-th text-right">Qty</th><th class="ui-th text-right">Taxable</th><th class="ui-th text-right">Tax</th><th class="ui-th text-right">Amount</th></tr></thead>
+                  <tbody id="aggSlabBody"></tbody>
+                </table>
+              </div>
+            </div>
+            <p id="aggEmpty" class="text-sm text-muted-foreground" hidden>No line items extracted yet — upload a text-based invoice PDF.</p>
           </div>
 
           <div id="formulaBar" hidden class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-4 py-2 text-xs">
@@ -337,6 +366,7 @@
       const MAX_SIZE = 10 * 1024 * 1024;
       const MAX_INVOICES = 50;
       const MAX_AMOUNT = 10000000;
+      const ITEM_PAGE_SIZE = 10; // rows shown initially; "Load More" reveals the next batch
       const MAX_PERIOD_DAYS = 366;
       const HOSPITALS = [
         { id: "apollo", name: "Apollo Hospitals" },
@@ -348,7 +378,7 @@
       ];
       const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
       const SHORT_MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-      const state = { invoices: [], nextId: 1, online: false };
+      const state = { invoices: [], nextId: 1, online: false, expanded: new Set(), subtab: "invoices", itemLimits: {}, aggLimit: 10 };
 
       const $ = (id) => document.getElementById(id);
       const todayStr = () => {
@@ -363,6 +393,7 @@
       };
       const fmt = (n) => (Number.isFinite(n) ? n : 0).toLocaleString(undefined, { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
       const fmt2 = (n) => (Number.isFinite(n) ? n : 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
       const extOf = (name) => name.includes(".") ? name.split(".").pop().toLowerCase() : "inv";
       const toB64 = (file) => new Promise((res, rej) => {
         const r = new FileReader();
@@ -638,6 +669,45 @@
         $("formulaText").textContent = terms.length ? `${terms.join(" + ")} = ${fmt(run)}` : "0";
       }
 
+      function renderAggregates() {
+        const flat = [];
+        state.invoices.forEach((inv) => (inv.items || []).forEach((it) => flat.push({ ...it, fileId: inv.id })));
+        $("aggEmpty").hidden = flat.length > 0;
+        const byItem = new Map();
+        const bySlab = new Map();
+        flat.forEach((it) => {
+          const a = byItem.get(it.description) || { files: new Set(), qty: 0, taxable: 0, tax: 0, amount: 0 };
+          a.files.add(it.fileId); a.qty += it.qty || 0; a.taxable += it.taxable || 0; a.tax += it.tax || 0; a.amount += it.amount || 0;
+          byItem.set(it.description, a);
+          const s = bySlab.get(it.tax_pct) || { count: 0, qty: 0, taxable: 0, tax: 0, amount: 0 };
+          s.count++; s.qty += it.qty || 0; s.taxable += it.taxable || 0; s.tax += it.tax || 0; s.amount += it.amount || 0;
+          bySlab.set(it.tax_pct, s);
+        });
+        const sortedItems = [...byItem.entries()].sort((x, y) => y[1].amount - x[1].amount);
+        $("aggItemsBody").innerHTML = sortedItems
+          .slice(0, state.aggLimit)
+          .map(([desc, a]) => `<tr><td class="ui-td">${esc(desc)}</td><td class="ui-td text-right tabular-nums">${a.files.size}</td><td class="ui-td text-right tabular-nums">${esc(a.qty)}</td><td class="ui-td text-right tabular-nums">${fmt2(a.taxable)}</td><td class="ui-td text-right tabular-nums">${fmt2(a.tax)}</td><td class="ui-td text-right tabular-nums font-medium">${fmt2(a.amount)}</td></tr>`)
+          .join("");
+        const aggBtn = $("aggLoadMoreBtn");
+        const remaining = sortedItems.length - Math.min(state.aggLimit, sortedItems.length);
+        aggBtn.hidden = remaining <= 0;
+        aggBtn.textContent = `Load More (${remaining} remaining)`;
+        $("aggSlabBody").innerHTML = [...bySlab.entries()]
+          .sort((x, y) => Number(x[0]) - Number(y[0]))
+          .map(([pct, a]) => `<tr><td class="ui-td text-right tabular-nums">${esc(pct)}%</td><td class="ui-td text-right tabular-nums">${a.count}</td><td class="ui-td text-right tabular-nums">${esc(a.qty)}</td><td class="ui-td text-right tabular-nums">${fmt2(a.taxable)}</td><td class="ui-td text-right tabular-nums">${fmt2(a.tax)}</td><td class="ui-td text-right tabular-nums font-medium">${fmt2(a.amount)}</td></tr>`)
+          .join("");
+      }
+
+      function applySubtab() {
+        const itemsTab = state.subtab === "items";
+        $("gridPanel").hidden = itemsTab;
+        $("itemsPanel").hidden = !itemsTab;
+        $("formulaBar").hidden = itemsTab || !state.invoices.length;
+        const setBtn = (btn, active) => { btn.className = `ui-btn ui-btn-sm ${active ? "ui-btn-primary" : "ui-btn-outline"}`; btn.setAttribute("aria-selected", String(active)); };
+        setBtn($("tabInvoicesBtn"), !itemsTab);
+        setBtn($("tabItemsBtn"), itemsTab);
+      }
+
       function render() {
         const count = state.invoices.length;
         $("gridTable").hidden = !count;
@@ -667,6 +737,13 @@
           tr.querySelector(".file-title").textContent = inv.name;
 
           const actionsTd = tr.lastElementChild;
+          const toggle = document.createElement("button");
+          toggle.type = "button";
+          toggle.className = "ui-btn ui-btn-outline ui-btn-sm mr-1";
+          toggle.title = state.expanded.has(inv.id) ? "Hide items" : "Show items";
+          toggle.innerHTML = `<i data-lucide="chevron-down" class="h-3.5 w-3.5 ${state.expanded.has(inv.id) ? "rotate-180" : ""}"></i>`;
+          toggle.onclick = () => { state.expanded.has(inv.id) ? state.expanded.delete(inv.id) : state.expanded.add(inv.id); render(); };
+          actionsTd.appendChild(toggle);
           if (inv.file) {
             const view = document.createElement("button");
             view.className = "ui-btn ui-btn-outline ui-btn-sm mr-1";
@@ -685,9 +762,44 @@
           del.className = "ui-btn ui-btn-destructive-ghost ui-btn-sm px-2";
           del.title = "Remove";
           del.innerHTML = '<i data-lucide="trash-2" class="h-3.5 w-3.5"></i>';
-          del.onclick = () => { state.invoices = state.invoices.filter((i) => i.id !== inv.id); render(); };
+          del.onclick = () => { state.invoices = state.invoices.filter((i) => i.id !== inv.id); state.expanded.delete(inv.id); render(); };
           actionsTd.appendChild(del);
           body.appendChild(tr);
+
+          if (state.expanded.has(inv.id)) {
+            const detail = document.createElement("tr");
+            detail.className = "bg-muted/20";
+            const cell = document.createElement("td");
+            cell.colSpan = 5;
+            cell.className = "ui-td";
+            cell.style.maxWidth = "0"; // keep detail table inside grid width; inner div scrolls if needed
+            const items = Array.isArray(inv.items) ? inv.items : [];
+            if (!items.length) {
+              cell.innerHTML = `<span class="text-sm text-muted-foreground">No line items could be extracted from this PDF.</span>`;
+            } else {
+              const tot = items.reduce((a, it) => ({
+                qty: a.qty + (it.qty || 0), taxable: a.taxable + (it.taxable || 0),
+                tax: a.tax + (it.tax || 0), amount: a.amount + (it.amount || 0),
+              }), { qty: 0, taxable: 0, tax: 0, amount: 0 });
+              const limit = state.itemLimits[inv.id] || ITEM_PAGE_SIZE;
+              const visible = items.slice(0, limit);
+              cell.innerHTML = `
+                <div class="overflow-x-auto rounded-md border bg-card">
+                  <table class="w-full border-collapse text-xs" style="min-width:640px">
+                    <thead class="bg-muted/50"><tr><th class="ui-th">#</th><th class="ui-th">Item Description</th><th class="ui-th">HSN</th><th class="ui-th text-right">Qty</th><th class="ui-th text-right">Tax %</th><th class="ui-th text-right">Taxable</th><th class="ui-th text-right">Tax</th><th class="ui-th text-right">Amount</th></tr></thead>
+                    <tbody>
+                      ${visible.map((it, i) => `<tr><td class="ui-td">${i + 1}</td><td class="ui-td">${esc(it.description)}</td><td class="ui-td">${esc(it.hsn)}</td><td class="ui-td text-right tabular-nums">${esc(it.qty)}</td><td class="ui-td text-right tabular-nums">${esc(it.tax_pct)}</td><td class="ui-td text-right tabular-nums">${fmt2(it.taxable)}</td><td class="ui-td text-right tabular-nums">${fmt2(it.tax)}</td><td class="ui-td text-right tabular-nums font-medium">${fmt2(it.amount)}</td></tr>`).join("")}
+                      <tr class="border-t font-semibold"><td class="ui-td" colspan="3">Total (${items.length} items)</td><td class="ui-td text-right tabular-nums">${esc(tot.qty)}</td><td class="ui-td"></td><td class="ui-td text-right tabular-nums">${fmt2(tot.taxable)}</td><td class="ui-td text-right tabular-nums">${fmt2(tot.tax)}</td><td class="ui-td text-right tabular-nums">${fmt2(tot.amount)}</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+                ${items.length > visible.length ? `<button type="button" class="items-load-more ui-btn ui-btn-outline ui-btn-sm mt-2">Load More (${items.length - visible.length} remaining)</button>` : ""}`;
+              const lm = cell.querySelector(".items-load-more");
+              if (lm) lm.onclick = () => { state.itemLimits[inv.id] = (state.itemLimits[inv.id] || ITEM_PAGE_SIZE) + ITEM_PAGE_SIZE; render(); };
+            }
+            detail.appendChild(cell);
+            body.appendChild(detail);
+          }
 
           const st = document.createElement("div");
           st.className = "rounded-md border bg-card p-2 text-xs";
@@ -698,6 +810,8 @@
         });
 
         updateTotals();
+        renderAggregates();
+        applySubtab();
         refreshIcons();
       }
 
@@ -726,7 +840,7 @@
           if (f.size > MAX_SIZE) return toast(`Too large (>10MB): ${f.name}`, "error");
           const dup = [...state.invoices, ...toAdd].some((i) => i.name.toLowerCase() === f.name.toLowerCase() && i.size === f.size);
           if (dup) return toast(`Duplicate skipped: ${f.name}`, "error");
-          toAdd.push({ id: state.nextId++, name: f.name, size: f.size, ext, amount: 0, file: f });
+          toAdd.push({ id: state.nextId++, name: f.name, size: f.size, ext, amount: 0, items: [], file: f });
         });
         if (!toAdd.length) return;
 
@@ -741,6 +855,7 @@
               item.amount = parsed.amount;
               extractedCount++;
             }
+            if (Array.isArray(parsed.items)) item.items = parsed.items;
           })
         );
         render();
@@ -770,6 +885,16 @@
               <tbody>${rows}</tbody>
             </table>
           </div>
+          ${claim.invoices.filter((i) => Array.isArray(i.items) && i.items.length).map((i) => `
+          <details class="mt-3 rounded-lg border">
+            <summary class="cursor-pointer px-3 py-2 text-sm font-medium">${esc(i.file_name)} — ${i.items.length} item(s)</summary>
+            <div class="overflow-x-auto border-t">
+              <table class="w-full border-collapse text-xs" style="min-width:520px">
+                <thead class="bg-muted/50"><tr><th class="ui-th">#</th><th class="ui-th">Item Description</th><th class="ui-th">HSN</th><th class="ui-th text-right">Qty</th><th class="ui-th text-right">Taxable</th><th class="ui-th text-right">Tax</th><th class="ui-th text-right">Amount</th></tr></thead>
+                <tbody>${i.items.map((it, n) => `<tr><td class="ui-td">${n + 1}</td><td class="ui-td">${esc(it.description)}</td><td class="ui-td">${esc(it.hsn)}</td><td class="ui-td text-right tabular-nums">${esc(it.qty)}</td><td class="ui-td text-right tabular-nums">${fmt2(it.taxable)}</td><td class="ui-td text-right tabular-nums">${fmt2(it.tax)}</td><td class="ui-td text-right tabular-nums">${fmt2(it.amount)}</td></tr>`).join("")}</tbody>
+              </table>
+            </div>
+          </details>`).join("")}
         `;
         $("modalBg").hidden = false;
       }
@@ -830,7 +955,10 @@
       ["dragleave", "drop"].forEach((ev) => $("dropzone").addEventListener(ev, (e) => { e.preventDefault(); $("dropzone").classList.remove("border-primary", "bg-muted/80"); }));
       $("dropzone").addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
 
-      $("clearBtn").onclick = () => { state.invoices = []; render(); };
+      $("clearBtn").onclick = () => { state.invoices = []; state.expanded.clear(); state.itemLimits = {}; state.aggLimit = ITEM_PAGE_SIZE; render(); };
+      $("tabInvoicesBtn").onclick = () => { state.subtab = "invoices"; applySubtab(); };
+      $("tabItemsBtn").onclick = () => { state.subtab = "items"; applySubtab(); };
+      $("aggLoadMoreBtn").onclick = () => { state.aggLimit += ITEM_PAGE_SIZE; renderAggregates(); };
       $("csvBtn").onclick = () => {
         let run = 0;
         const rows = [["Hospital", "From", "To", "#", "Invoice", "Amount", "Running Total"]];
@@ -866,7 +994,7 @@
         btn.textContent = "Saving...";
         try {
           const invoices = await Promise.all(state.invoices.map(async (i) => ({
-            name: i.name, size: i.size || 0, amount: i.amount || 0,
+            name: i.name, size: i.size || 0, amount: i.amount || 0, items: i.items || [],
             content_base64: i.file ? await toB64(i.file) : null,
           })));
           const data = await apiFetch("/api/claims", {

@@ -53,6 +53,33 @@ def validate_file_signature(ext: str, file_bytes: bytes) -> bool:
     return any(file_bytes.startswith(sig) for sig in signatures)
 
 
+def _sanitize_items(raw) -> list[dict]:
+    """Validate optional per-invoice line items; skip malformed entries."""
+    if not isinstance(raw, list):
+        return []
+    items: list[dict] = []
+    for entry in raw[:200]:
+        if not isinstance(entry, dict):
+            continue
+        try:
+            items.append({
+                "description": str(entry.get("description", ""))[:200],
+                "hsn": str(entry.get("hsn", ""))[:16],
+                "batch": str(entry.get("batch", ""))[:32],
+                "expiry": str(entry.get("expiry", ""))[:16],
+                "qty": round(float(entry.get("qty", 0)), 2),
+                "list_price": round(float(entry.get("list_price", 0)), 2),
+                "disc": round(float(entry.get("disc", 0)), 2),
+                "tax_pct": round(float(entry.get("tax_pct", 0)), 2),
+                "taxable": round(float(entry.get("taxable", 0)), 2),
+                "tax": round(float(entry.get("tax", 0)), 2),
+                "amount": round(float(entry.get("amount", 0)), 2),
+            })
+        except (TypeError, ValueError):
+            continue
+    return items
+
+
 def validate_claim_payload(body: dict) -> tuple[dict | None, list[dict]]:
     """Validate claim payload and decode base64 file bytes.
 
@@ -212,6 +239,7 @@ def validate_claim_payload(body: dict) -> tuple[dict | None, list[dict]]:
                 "file_bytes": file_bytes,
                 "amount": amount,
                 "cumulative_sum": running_total,
+                "items": _sanitize_items(item.get("items")),
             }
         )
 

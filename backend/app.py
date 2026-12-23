@@ -31,7 +31,7 @@ from errors import (
     PayloadTooLargeError,
     ValidationError,
 )
-from pdf_parser import extract_invoice_amount
+from pdf_parser import extract_invoice_data
 from validators import get_extension, safe_filename, validate_claim_payload, validate_file_signature
 
 
@@ -280,13 +280,14 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
         if not validate_file_signature(ext, file_bytes):
             raise BadRequestError(f"File '{filename}' content does not match '.{ext}' format.")
 
-        amount, matched, source = extract_invoice_amount(ext, file_bytes)
+        amount, matched, source, items = extract_invoice_data(ext, file_bytes)
         self.send_json(
             {
                 "file_name": filename,
                 "amount": amount,
                 "matched": matched,
                 "source": source,
+                "items": items,
             }
         )
 
@@ -317,6 +318,7 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
                         "file_size": inv["file_size"],
                         "amount": inv["amount"],
                         "cumulative_sum": inv["cumulative_sum"],
+                        "items": inv.get("items", []),
                     }
                 )
         except OSError:
@@ -355,9 +357,9 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
                     """
                     INSERT INTO invoices (
                         claim_id, sort_order, file_name, stored_name,
-                        file_ext, file_size, amount, cumulative_sum
+                        file_ext, file_size, amount, cumulative_sum, items_json
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     [
                         (
@@ -369,6 +371,7 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
                             inv["file_size"],
                             inv["amount"],
                             inv["cumulative_sum"],
+                            json.dumps(inv.get("items", [])),
                         )
                         for inv in prepared_invoices
                     ],

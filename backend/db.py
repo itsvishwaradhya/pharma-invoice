@@ -1,5 +1,6 @@
 """SQLite storage and query helpers."""
 
+import json
 import sqlite3
 from config import DB_PATH, UPLOADS_DIR
 
@@ -34,10 +35,15 @@ def init_storage() -> None:
                 file_size INTEGER NOT NULL,
                 amount REAL NOT NULL,
                 cumulative_sum REAL NOT NULL,
+                items_json TEXT NOT NULL DEFAULT '[]',
                 FOREIGN KEY (claim_id) REFERENCES claims(id) ON DELETE CASCADE
             )
             """
         )
+        # Migrate pre-existing databases that lack the items_json column.
+        cols = {r[1] for r in conn.execute("PRAGMA table_info(invoices)")}
+        if "items_json" not in cols:
+            conn.execute("ALTER TABLE invoices ADD COLUMN items_json TEXT NOT NULL DEFAULT '[]'")
         conn.commit()
 
 
@@ -48,10 +54,18 @@ def get_db() -> sqlite3.Connection:
     return conn
 
 
+def _parse_items(raw) -> list:
+    try:
+        data = json.loads(raw or "[]")
+        return data if isinstance(data, list) else []
+    except (json.JSONDecodeError, TypeError):
+        return []
+
+
 def format_claim(conn: sqlite3.Connection, claim_row: sqlite3.Row) -> dict:
     inv_rows = conn.execute(
         """
-        SELECT id, sort_order, file_name, stored_name, file_ext, file_size, amount, cumulative_sum
+        SELECT id, sort_order, file_name, stored_name, file_ext, file_size, amount, cumulative_sum, items_json
         FROM invoices
         WHERE claim_id = ?
         ORDER BY sort_order ASC
@@ -69,6 +83,7 @@ def format_claim(conn: sqlite3.Connection, claim_row: sqlite3.Row) -> dict:
             "file_size": r["file_size"],
             "amount": round(float(r["amount"]), 2),
             "cumulative_sum": round(float(r["cumulative_sum"]), 2),
+            "items": _parse_items(r["items_json"]),
             "url": f"/api/uploads/{r['stored_name']}" if r["stored_name"] else None,
         }
         for r in inv_rows
