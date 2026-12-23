@@ -77,40 +77,89 @@ def _ocr_pdf_text(pdf_bytes: bytes) -> str:
     return "\n".join(texts)
 
 
-# One invoice line item per text line, e.g.:
-# "1 Paracetamol 500mg 3004 B1234 12/26 2 20.00 0 5.00 42.00"
-ITEM_LINE_RE = re.compile(
-    r"^\s*\d{1,3}\s+(.+?)\s+(\d{4,8})\s+(\S+)\s+(\d{2}/\d{2}|[—–\-])\s+"
-    r"(\d+(?:\.\d+)?)\s+([\d,]+\.\d{2})\s+([\d,]+(?:\.\d{2})?)\s+(\d+(?:\.\d+)?)\s+([\d,]+\.\d{2})\s*$"
-)
+_NUM_RE = re.compile(r"[\d,]+\.?\d*")
 
 
 def _num(value: str) -> float:
+    """Parse a number string, removing commas and rounding to 2 decimal places."""
     return round(float(value.replace(",", "")), 2)
+
+
+def _parse_item_line(line: str) -> dict | None:
+    """Parse a single invoice line item using known field positions.
+
+    Expected format (after splitting on whitespace):
+    parts[0] = line number
+    parts[1:-5] = description + identifiers (HSN, batch, expiry)
+    parts[-5] = quantity (qty)
+    parts[-4] = list price (lst)
+    parts[-3] = discount (disc)
+    parts[-2] = tax percentage (tax_pct)
+    parts[-1] = amount
+    """
+    parts = line.split()
+    if len(parts) < 7:
+        return None
+    # description is everything between line number and the last 5 numeric fields
+    desc_ident = " ".join(parts[1:-5])
+    # validate the last 5 fields are numeric
+    try:
+        qty = _num(parts[-5])
+        lst = _num(parts[-4])
+        disc = _num(parts[-3])
+        tax_pct = _num(parts[-2])
+        amount = _num(parts[-1])
+    except (ValueError, IndexError):
+        return None
+    # HSN is the first token after description (it's a 4-8 digit number)
+    # Find HSN: it's a standalone 4-8 digit number in the description/identifiers part
+    hsn = None
+    batch = None
+    expiry = None
+    # The identifiers part (parts[1:-5]) ends with qty/lst/disc/tax_pct/amount
+    # The identifiers are: HSN (digits), batch (alphanumeric), expiry (MM/DD or dash)
+    # We locate HSN as the last standalone digit-group before the numeric fields
+    ident_part = " ".join(parts[1:-5])
+    # HSN is a 4-8 digit number; find it before the expiry
+    import re as re_mod
+    m = re_mod.search(r'\b(\d{4,8})\b', ident_part)
+    if m:
+        hsn = m.group(1)
+    # Batch is alphanumeric before HSN
+    if hsn:
+        before_hsn = ident_part[:m.start()].strip() if m.start() > 0 else ''
+        b_parts = before_hsn.split()
+        if b_parts:
+            batch = b_parts[-1]
+        # Expiry is before batch; look for MM/DD or dash pattern
+        exp_m = re_mod.search(r'(\d{2}/[^\s]+|—)', before_hsn)
+        if exp_m:
+            expiry = exp_m.group(1)
+    # Calculate taxable and tax
+    taxable = round(qty * (lst - disc), 2)
+    tax = round(amount - taxable, 2)
+    return {
+        "description": desc_ident.strip(),
+        "hsn": hsn or parts[-6] if len(parts) > 6 else "",
+        "batch": batch or "",
+        "expiry": expiry or "",
+        "qty": qty,
+        "list_price": lst,
+        "disc": disc,
+        "tax_pct": tax_pct,
+        "taxable": taxable,
+        "tax": tax,
+        "amount": amount,
+    }
 
 
 def extract_items_from_text(text: str) -> list[dict]:
     """Extract structured line items from invoice text (best-effort)."""
     items: list[dict] = []
     for line in text.splitlines():
-        m = ITEM_LINE_RE.match(line)
-        if not m:
-            continue
-        desc, hsn, batch, expiry, qty, lst, disc, tax_pct, amount = m.groups()
-        taxable = round(_num(qty) * (_num(lst) - _num(disc)), 2)
-        items.append({
-            "description": desc.strip(),
-            "hsn": hsn,
-            "batch": batch,
-            "expiry": expiry,
-            "qty": _num(qty),
-            "list_price": _num(lst),
-            "disc": _num(disc),
-            "tax_pct": _num(tax_pct),
-            "taxable": taxable,
-            "tax": round(_num(amount) - taxable, 2),
-            "amount": _num(amount),
-        })
+        parsed = _parse_item_line(line)
+        if parsed:
+            items.append(parsed)
     return items
 
 

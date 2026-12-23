@@ -41,6 +41,8 @@ def in_words(n):
     return " ".join(parts) + " Only"
 
 # item: (description, HSN, Batch, Expiry MM/YY, Qty, List Price, Disc/unit Rs, Tax%)
+# Modified: PDFs 1-3 share common items (Paracetamol, Face Mask, Surgical Gloves);
+# PDF 4 has unique items plus some overlap with PDF 2
 INVOICES = [
   dict(file="pharma_invoice_01.pdf", company="My Company",
        addr="2 507/8, Meerut, Uttar Pradesh, 250002, India.", mobile="+91 8282828281",
@@ -49,15 +51,15 @@ INVOICES = [
        bill=("Cash", "Uttar Pradesh, India"), ship=("Cash", "Uttar Pradesh, India"),
        acct="234000991111899", bank="ICICI", ifsc="ICICI560000078", branch="Meerut", name="Kamal",
        items=[
-         ("Paracetamol 500mg", "3004", "B1234", "12/26", 2, 20.00, 0, 5),
-         ("Cough Syrup 100ml", "3004", "C5678", "10/26", 1, 80.00, 5, 12),
-         ("Face Mask (pack of 10)", "6307", "M9087", "11/27", 1, 100.00, 0, 5),
-         ("Azithromycin 500mg (10 tabs)", "3004", "AZ221", "03/27", 4, 145.00, 10, 12),
-         ("Vitamin C 500mg Chewable (15 tabs)", "2936", "VC118", "08/26", 3, 95.50, 0, 18),
-         ("ORS Sachet (21.8g)", "3004", "OR504", "01/27", 10, 22.00, 2, 5),
-         ("Digital Thermometer", "9025", "DT771", "—", 2, 249.00, 24, 18),
-         ("Betadine Ointment 15g", "3004", "BD309", "06/27", 5, 68.00, 3, 12),
-         ("Hand Sanitizer 200ml", "3808", "HS642", "09/26", 6, 60.00, 5, 18),
+         ("Paracetamol 500mg", "3004", "B1234", "12/26", 2, 20.00, 0, 5),      # common: PDFs 1,2,3
+         ("Cough Syrup 100ml", "3004", "C5678", "10/26", 1, 80.00, 5, 12),      # unique: PDF 1 only
+         ("Face Mask (pack of 10)", "6307", "M9087", "11/27", 1, 100.00, 0, 5), # common: PDFs 1,2,3
+         ("Azithromycin 500mg (10 tabs)", "3004", "AZ221", "03/27", 4, 145.00, 10, 12), # unique: PDF 1 only
+         ("Vitamin C 500mg Chewable (15 tabs)", "2936", "VC118", "08/26", 3, 95.50, 0, 18), # unique: PDF 1 only
+         ("ORS Sachet (21.8g)", "3004", "OR504", "01/27", 10, 22.00, 2, 5), # unique: PDF 1 only
+         ("Digital Thermometer", "9025", "DT771", "—", 2, 249.00, 24, 18), # unique: PDF 1 only
+         ("Betadine Ointment 15g", "3004", "BD309", "06/27", 5, 68.00, 3, 12), # unique: PDF 1 only
+         ("Surgical Gloves (pair, sterile)", "4015", "SG778", "04/28", 100, 28.00, 3, 12), # common: PDFs 1,2
        ]),
   dict(file="pharma_invoice_02.pdf", company="Apex Life Sciences",
        addr="14, MG Road, Lucknow, Uttar Pradesh, 226001, India.", mobile="+91 9415022334",
@@ -67,16 +69,16 @@ INVOICES = [
        ship=("City Care Hospital, Hazratganj", "Lucknow, Uttar Pradesh, India"),
        acct="50200044717890", bank="HDFC Bank", ifsc="HDFC0000140", branch="Aliganj, Lucknow", name="R. Srivastava",
        items=[
-         ("Metformin 850mg (20 tabs)", "3004", "MF850", "02/27", 25, 42.00, 2, 12),
-         ("Atorvastatin 10mg (15 tabs)", "3004", "AT310", "05/27", 20, 118.00, 8, 12),
-         ("Amlodipine 5mg (20 tabs)", "3004", "AM205", "11/26", 15, 54.00, 4, 12),
-         ("Pantoprazole 40mg Injection", "3004", "PN440", "01/27", 30, 86.50, 6.50, 12),
-         ("IV Drip Set (with burette)", "9018", "IV119", "07/28", 40, 95.00, 0, 5),
-         ("Surgical Gloves (pair, sterile)", "4015", "SG778", "04/28", 100, 28.00, 3, 12),
-         ("Cotton Bandage Roll (10cm x 4m)", "3005", "CB204", "—", 50, 35.00, 2, 5),
-         ("Insulin Injection 100IU/ml 3ml Pen", "3003", "IN903", "12/26", 12, 385.00, 25, 5),
-         ("Oxygen Nasal Cannula", "9018", "ON315", "—", 25, 74.00, 4, 18),
-         ("Digital BP Monitor", "9018", "BP606", "—", 3, 1749.00, 150, 18),
+         ("Paracetamol 500mg", "3004", "B1234", "12/26", 2, 20.00, 0, 5),      # common: PDFs 1,2,3
+         ("Face Mask (pack of 10)", "6307", "M9087", "11/27", 1, 100.00, 0, 5), # common: PDFs 1,2,3
+         ("Surgical Gloves (pair, sterile)", "4015", "SG778", "04/28", 100, 28.00, 3, 12), # common: PDFs 1,2
+         ("Metformin 850mg (20 tabs)", "3004", "MF850", "02/27", 25, 42.00, 2, 12), # unique: PDF 2 only
+         ("Atorvastatin 10mg (15 tabs)", "3004", "AT310", "05/27", 20, 118.00, 8, 12), # unique: PDF 2 only
+         ("Amlodipine 5mg (20 tabs)", "3004", "AM205", "11/26", 15, 54.00, 4, 12), # unique: PDF 2 only
+         ("Pantoprazole 40mg Injection", "3004", "PN440", "01/27", 30, 86.50, 6.50, 12), # unique: PDF 2 only
+         ("IV Drip Set (with burette)", "9018", "IV119", "07/28", 40, 95.00, 0, 5), # unique: PDF 2 only
+         ("Cotton Bandage Roll (10cm x 4m)", "3005", "CB204", "—", 50, 35.00, 2, 5), # unique: PDF 2 only
+         ("Digital BP Monitor", "9018", "BP606", "—", 3, 1749.00, 150, 18), # unique: PDF 2 only
        ]),
   dict(file="pharma_invoice_03.pdf", company="Sunrise Pharma Distributors",
        addr="Plot 8, Industrial Estate, Kanpur, Uttar Pradesh, 208001, India.", mobile="+91 9988776655",
@@ -86,14 +88,14 @@ INVOICES = [
        ship=("Wellness Medical Store", "Agra, Uttar Pradesh, India"),
        acct="340205771204", bank="State Bank of India", ifsc="SBIN0008444", branch="Kanpur Central", name="A. Khan",
        items=[
-         ("Ibuprofen 400mg (15 tabs)", "3004", "IB415", "09/26", 30, 48.00, 3, 12),
-         ("Cetirizine 10mg (10 tabs)", "3004", "CT110", "06/27", 40, 32.00, 2, 12),
-         ("Antiseptic Liquid 500ml", "3808", "AL512", "10/27", 12, 210.00, 20, 18),
-         ("Glucometer Strips (50s)", "9018", "GS050", "03/27", 8, 890.00, 90, 12),
-         ("Protein Powder 200g", "2106", "PP200", "01/27", 15, 345.00, 45, 18),
-         ("Triphala Churna 100g (Ayurvedic)", "3003", "TC100", "08/27", 20, 75.00, 0, 5),
-         ("Electrolyte Drink (200ml x 6)", "3004", "ED206", "05/26", 18, 150.00, 15, 12),
-         ("Nebulizer Machine", "9018", "NB077", "—", 2, 1450.00, 200, 18),
+         ("Paracetamol 500mg", "3004", "B1234", "12/26", 2, 20.00, 0, 5),      # common: PDFs 1,2,3
+         ("Face Mask (pack of 10)", "6307", "M9087", "11/27", 1, 100.00, 0, 5), # common: PDFs 1,2,3
+         ("Ibuprofen 400mg (15 tabs)", "3004", "IB415", "09/26", 30, 48.00, 3, 12), # unique: PDF 3 only
+         ("Cetirizine 10mg (10 tabs)", "3004", "CT110", "06/27", 40, 32.00, 2, 12), # unique: PDF 3 only
+         ("Antiseptic Liquid 500ml", "3808", "AL512", "10/27", 12, 210.00, 20, 18), # unique: PDF 3 only
+         ("Glucometer Strips (50s)", "9018", "GS050", "03/27", 8, 890.00, 90, 12), # unique: PDF 3 only
+         ("Protein Powder 200g", "2106", "PP200", "01/27", 15, 345.00, 45, 18), # unique: PDF 3 only
+         ("Electrolyte Drink (200ml x 6)", "3004", "ED206", "05/26", 18, 150.00, 15, 12), # unique: PDF 3 only
        ]),
   dict(file="pharma_invoice_04.pdf", company="Vishal Surgical & Pharma",
        addr="32, Delhi Road, Ghaziabad, Uttar Pradesh, 201001, India.", mobile="+91 9811044556",
@@ -103,18 +105,18 @@ INVOICES = [
        ship=("Shree Ram Hospital, Vaishali", "Ghaziabad, Uttar Pradesh, India"),
        acct="915020052447811", bank="Axis Bank", ifsc="UTIB0000319", branch="Raj Nagar, Ghaziabad", name="P. Sharma",
        items=[
-         ("Amoxicillin 625mg (10 tabs)", "3004", "AM625", "04/27", 60, 132.00, 12, 12),
-         ("Paracetamol IV 1g/100ml", "3004", "PI100", "12/26", 40, 145.00, 10, 5),
-         ("Syringe Disposable 5ml (pack of 100)", "9018", "SY501", "—", 10, 420.00, 40, 18),
-         ("Suture Nylon 3-0 (pack of 12)", "9018", "SN312", "09/28", 6, 685.00, 85, 18),
-         ("Adhesive Bandage (pack of 100)", "3005", "AB100", "—", 15, 195.00, 15, 5),
-         ("Vitamin B-Complex Injection 2ml", "3003", "VB202", "07/26", 50, 38.00, 0, 5),
-         ("Hydrogen Peroxide 500ml", "2847", "HP509", "11/27", 20, 92.00, 7, 18),
-         ("ECG Electrode Gel 250ml", "3305", "EG250", "02/27", 12, 260.00, 20, 18),
-         ("Wheelchair (folding)", "8713", "WC014", "—", 2, 6850.00, 850, 5),
-         ("Hospital Bed Sheet Set (pair)", "6302", "BS330", "—", 30, 385.00, 35, 5),
-         ("Saline 0.9% 500ml Bottle", "3004", "SL500", "06/27", 80, 42.00, 2, 5),
-         ("Dettol Antiseptic 550ml", "3808", "DT551", "10/26", 24, 235.00, 25, 18),
+         ("Amoxicillin 625mg (10 tabs)", "3004", "AM625", "04/27", 60, 132.00, 12, 12), # unique: PDF 4 only
+         ("Paracetamol IV 1g/100ml", "3004", "PI100", "12/26", 40, 145.00, 10, 5), # unique: PDF 4 only
+         ("Syringe Disposable 5ml (pack of 100)", "9018", "SY501", "—", 10, 420.00, 40, 18), # unique: PDF 4 only
+         ("Suture Nylon 3-0 (pack of 12)", "9018", "SN312", "09/28", 6, 685.00, 85, 18), # unique: PDF 4 only
+         ("Adhesive Bandage (pack of 100)", "3005", "AB100", "—", 15, 195.00, 15, 5), # unique: PDF 4 only
+         ("Vitamin B-Complex Injection 2ml", "3003", "VB202", "07/26", 50, 38.00, 0, 5), # unique: PDF 4 only
+         ("Hydrogen Peroxide 500ml", "2847", "HP509", "11/27", 20, 92.00, 7, 18), # unique: PDF 4 only
+         ("ECG Electrode Gel 250ml", "3305", "EG250", "02/27", 12, 260.00, 20, 18), # unique: PDF 4 only
+         ("Wheelchair (folding)", "8713", "WC014", "—", 2, 6850.00, 850, 5), # unique: PDF 4 only
+         ("Hospital Bed Sheet Set (pair)", "6302", "BS330", "—", 30, 385.00, 35, 5), # unique: PDF 4 only
+         ("Saline 0.9% 500ml Bottle", "3004", "SL500", "06/27", 80, 42.00, 2, 5), # unique: PDF 4 only
+         ("Dettol Antiseptic 550ml", "3808", "DT551", "10/26", 24, 235.00, 25, 18), # unique: PDF 4 only
        ]),
 ]
 
