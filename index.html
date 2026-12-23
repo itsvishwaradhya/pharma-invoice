@@ -1,0 +1,968 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hospital Invoice Claim</title>
+
+  <!-- Tailwind CSS CDN configured with shadcn/ui design tokens -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            border: "hsl(var(--border))",
+            input: "hsl(var(--input))",
+            ring: "hsl(var(--ring))",
+            background: "hsl(var(--background))",
+            foreground: "hsl(var(--foreground))",
+            primary: {
+              DEFAULT: "hsl(var(--primary))",
+              foreground: "hsl(var(--primary-foreground))",
+            },
+            secondary: {
+              DEFAULT: "hsl(var(--secondary))",
+              foreground: "hsl(var(--secondary-foreground))",
+            },
+            destructive: {
+              DEFAULT: "hsl(var(--destructive))",
+              foreground: "hsl(var(--destructive-foreground))",
+            },
+            muted: {
+              DEFAULT: "hsl(var(--muted))",
+              foreground: "hsl(var(--muted-foreground))",
+            },
+            accent: {
+              DEFAULT: "hsl(var(--accent))",
+              foreground: "hsl(var(--accent-foreground))",
+            },
+            card: {
+              DEFAULT: "hsl(var(--card))",
+              foreground: "hsl(var(--card-foreground))",
+            },
+          },
+          borderRadius: {
+            lg: "var(--radius)",
+            md: "calc(var(--radius) - 2px)",
+            sm: "calc(var(--radius) - 4px)",
+          },
+        },
+      },
+    };
+  </script>
+
+  <!-- Lucide Icons CDN (used by shadcn/ui) -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+
+  <style type="text/tailwindcss">
+    :root {
+      --background: 0 0% 100%;
+      --foreground: 240 10% 3.9%;
+      --card: 0 0% 100%;
+      --card-foreground: 240 10% 3.9%;
+      --primary: 240 5.9% 10%;
+      --primary-foreground: 0 0% 98%;
+      --secondary: 240 4.8% 95.9%;
+      --secondary-foreground: 240 5.9% 10%;
+      --muted: 240 4.8% 95.9%;
+      --muted-foreground: 240 3.8% 46.1%;
+      --accent: 240 4.8% 95.9%;
+      --accent-foreground: 240 5.9% 10%;
+      --destructive: 0 84.2% 60.2%;
+      --destructive-foreground: 0 0% 98%;
+      --border: 240 5.9% 90%;
+      --input: 240 5.9% 90%;
+      --ring: 240 5.9% 10%;
+      --radius: 0.5rem;
+    }
+
+    [hidden] {
+      display: none !important;
+    }
+
+    body {
+      background-color: hsl(240 5% 97.5%);
+      color: hsl(var(--foreground));
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    /* shadcn/ui utility classes */
+    .ui-input {
+      @apply flex h-9 w-full rounded-md border border-input bg-card px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50;
+    }
+    .ui-input.invalid {
+      @apply border-destructive focus-visible:ring-destructive;
+    }
+    .ui-btn {
+      @apply inline-flex items-center justify-center gap-1.5 whitespace-nowrap rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50 h-9 px-4 py-2 cursor-pointer;
+    }
+    .ui-btn-primary {
+      @apply bg-primary text-primary-foreground shadow hover:bg-primary/90;
+    }
+    .ui-btn-outline {
+      @apply border border-input bg-card shadow-sm hover:bg-accent hover:text-accent-foreground;
+    }
+    .ui-btn-ghost {
+      @apply hover:bg-accent hover:text-accent-foreground;
+    }
+    .ui-btn-destructive-ghost {
+      @apply text-muted-foreground hover:bg-destructive/10 hover:text-destructive;
+    }
+    .ui-btn-sm {
+      @apply h-8 rounded-md px-3 text-xs;
+    }
+    .ui-badge {
+      @apply inline-flex items-center gap-1.5 rounded-md border px-2.5 py-0.5 text-xs font-semibold transition-colors;
+    }
+    .ui-card {
+      @apply rounded-xl border border-border bg-card text-card-foreground shadow-sm;
+    }
+    .ui-th {
+      @apply h-10 px-4 text-left align-middle text-xs font-medium text-muted-foreground;
+    }
+    .ui-td {
+      @apply px-4 py-3 align-middle text-sm;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+    <!-- Header -->
+    <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
+      <div class="flex items-center gap-3">
+        <div class="grid h-10 w-10 place-items-center rounded-lg bg-primary text-primary-foreground shadow-sm">
+          <i data-lucide="hospital" class="h-5 w-5"></i>
+        </div>
+        <div>
+          <h1 class="text-xl font-semibold tracking-tight">Hospital Invoice Claim</h1>
+        </div>
+      </div>
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="ui-badge border-border bg-card tabular-nums">
+          Invoices: <strong id="hdrCount">0</strong>
+        </span>
+        <span class="ui-badge border-primary/15 bg-primary text-primary-foreground tabular-nums">
+          Total Claim Amount: <strong id="hdrTotal">0.00</strong>
+        </span>
+      </div>
+    </header>
+
+    <!-- Error Banner -->
+    <div id="errorBanner" role="alert" hidden class="mb-4 flex items-start justify-between gap-3 rounded-lg border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+      <div>
+        <strong id="errorBannerTitle" class="font-medium">Something went wrong</strong>
+        <ul id="errorBannerList" hidden class="mt-1 list-disc pl-5 text-xs"></ul>
+      </div>
+      <button type="button" id="dismissErrorBtn" class="ui-btn ui-btn-outline ui-btn-sm border-destructive/30 text-destructive hover:bg-destructive/10">Dismiss</button>
+    </div>
+
+    <!-- Main Card -->
+    <main class="ui-card overflow-hidden">
+      <!-- Form Fields -->
+      <section class="border-b p-6">
+        <div class="grid gap-5 md:grid-cols-2">
+          <!-- shadcn/ui style Select -->
+          <div class="space-y-1.5">
+            <label for="hospitalTrigger" class="text-sm font-medium leading-none">
+              Hospital <span class="text-destructive">*</span>
+            </label>
+            <div class="relative" id="hospitalSelectWrap">
+              <input type="hidden" id="hospital" value="" />
+              <button type="button" id="hospitalTrigger" aria-haspopup="listbox" aria-expanded="false" class="ui-input items-center justify-between text-left cursor-pointer">
+                <span id="hospitalTriggerText" class="truncate text-muted-foreground">Select a hospital...</span>
+                <i data-lucide="chevron-down" class="h-4 w-4 shrink-0 opacity-50"></i>
+              </button>
+              <div id="hospitalMenu" role="listbox" hidden class="absolute left-0 top-[calc(100%+4px)] z-40 w-full rounded-md border bg-card p-1 shadow-md"></div>
+            </div>
+            <p id="hospitalErr" class="min-h-[16px] text-xs text-destructive"></p>
+          </div>
+
+          <!-- shadcn/ui style Date Pickers (Popover + Calendar) -->
+          <div class="space-y-1.5">
+            <label class="text-sm font-medium leading-none">
+              Claim Period <span class="text-destructive">*</span>
+            </label>
+            <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2">
+              <div class="relative" id="fromDateWrap">
+                <input type="hidden" id="periodFrom" value="" />
+                <button type="button" id="periodFromTrigger" class="ui-input items-center justify-start gap-2 text-left cursor-pointer">
+                  <i data-lucide="calendar" class="h-4 w-4 shrink-0 opacity-50"></i>
+                  <span id="periodFromText" class="truncate text-muted-foreground">Pick start date</span>
+                </button>
+                <div id="periodFromCal" hidden class="absolute left-0 top-[calc(100%+4px)] z-40 w-[272px] rounded-md border bg-card p-3 shadow-md"></div>
+              </div>
+              <span class="text-xs font-medium text-muted-foreground">to</span>
+              <div class="relative" id="toDateWrap">
+                <input type="hidden" id="periodTo" value="" />
+                <button type="button" id="periodToTrigger" class="ui-input items-center justify-start gap-2 text-left cursor-pointer">
+                  <i data-lucide="calendar" class="h-4 w-4 shrink-0 opacity-50"></i>
+                  <span id="periodToText" class="truncate text-muted-foreground">Pick end date</span>
+                </button>
+                <div id="periodToCal" hidden class="absolute right-0 top-[calc(100%+4px)] z-40 w-[272px] rounded-md border bg-card p-3 shadow-md"></div>
+              </div>
+            </div>
+            <p id="periodErr" class="min-h-[16px] text-xs text-destructive"></p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Upload Zone -->
+      <section class="border-b p-6">
+        <div class="mb-3 flex flex-wrap items-start justify-between gap-2">
+          <div>
+            <h2 class="text-sm font-semibold">Upload Invoice</h2>
+            <p class="text-xs text-muted-foreground">PDF, PNG, JPG, CSV, XLSX, TXT</p>
+          </div>
+        </div>
+
+        <div id="dropzone" tabindex="0" class="cursor-pointer rounded-lg border-2 border-dashed border-input bg-muted/40 px-4 py-7 text-center transition-colors hover:border-primary/60 hover:bg-muted/70">
+          <input type="file" id="fileInput" multiple accept=".pdf,.png,.jpg,.jpeg,.csv,.xlsx,.xls,.txt" hidden />
+          <div class="mx-auto mb-2 grid h-10 w-10 place-items-center rounded-full border bg-card text-foreground shadow-sm">
+            <i data-lucide="upload" class="h-4 w-4"></i>
+          </div>
+          <p class="text-sm font-medium">
+            <span class="underline underline-offset-4">Browse</span> or drop files
+          </p>
+          <p class="mt-1 text-xs text-muted-foreground">Max 10 MB each &bull; 50 max</p>
+        </div>
+      </section>
+
+      <!-- Grid + Cumulative Sum Sidebar -->
+      <div class="grid lg:grid-cols-[1fr_280px]">
+        <section class="min-w-0 p-6">
+          <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <h2 class="text-sm font-semibold">Uploaded Files Grid</h2>
+              <span id="gridCount" class="ui-badge border-transparent bg-secondary text-secondary-foreground">0 files</span>
+            </div>
+            <div class="flex gap-2">
+              <button type="button" id="clearBtn" disabled class="ui-btn ui-btn-outline ui-btn-sm">Clear All</button>
+              <button type="button" id="csvBtn" disabled class="ui-btn ui-btn-outline ui-btn-sm">
+                <i data-lucide="download" class="h-3.5 w-3.5"></i> Export CSV
+              </button>
+            </div>
+          </div>
+
+          <div class="overflow-x-auto rounded-lg border">
+            <table id="gridTable" hidden class="w-full border-collapse">
+              <thead class="border-b bg-muted/50">
+                <tr>
+                  <th class="ui-th w-10">#</th>
+                  <th class="ui-th">Invoice File</th>
+                  <th class="ui-th w-32 text-right">Amount</th>
+                  <th class="ui-th w-36 text-right">Running Total</th>
+                  <th class="ui-th w-28 text-right">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="gridBody" class="divide-y"></tbody>
+            </table>
+            <div id="emptyState" class="px-4 py-12 text-center text-sm text-muted-foreground">
+              <i data-lucide="file-text" class="mx-auto mb-2 h-8 w-8 opacity-40"></i>
+              <p class="text-sm font-medium text-muted-foreground">No invoices uploaded</p>
+            </div>
+          </div>
+
+          <div id="formulaBar" hidden class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/40 px-4 py-2 text-xs">
+            <div class="flex items-center gap-2 overflow-x-auto">
+              <span class="text-muted-foreground">Expression:</span>
+              <code id="formulaText" class="rounded border bg-card px-2 py-0.5 font-mono">0</code>
+            </div>
+            <div class="tabular-nums text-sm">
+              Total: <strong id="footerTotal" class="font-semibold">0.00</strong>
+            </div>
+          </div>
+        </section>
+
+        <!-- Right Claim Summary Panel -->
+        <aside class="flex flex-col border-t bg-muted/30 p-6 lg:border-l lg:border-t-0">
+          <h3 class="text-sm font-semibold">Total Claim Amount</h3>
+          <div id="sideTotal" class="mt-2 text-3xl font-bold tracking-tight tabular-nums">0.00</div>
+          <p id="sideMeta" class="mt-0.5 text-xs text-muted-foreground">0 invoices</p>
+
+          <div id="steps" class="my-4 max-h-60 flex-1 space-y-2 overflow-y-auto pr-1"></div>
+
+          <button type="button" id="submitBtn" class="ui-btn ui-btn-primary w-full">
+            Submit Claim
+          </button>
+        </aside>
+      </div>
+    </main>
+
+    <!-- Saved Claims Card -->
+    <section id="savedSection" hidden class="ui-card mt-6 p-6">
+      <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h2 class="text-sm font-semibold">Saved Claims</h2>
+        </div>
+        <button type="button" id="refreshBtn" class="ui-btn ui-btn-outline ui-btn-sm">
+          <i data-lucide="refresh-cw" class="h-3.5 w-3.5"></i> Refresh
+        </button>
+      </div>
+      <div class="overflow-x-auto rounded-lg border">
+        <table id="savedTable" hidden class="w-full border-collapse">
+          <thead class="border-b bg-muted/50">
+            <tr>
+              <th class="ui-th">Claim #</th>
+              <th class="ui-th">Hospital</th>
+              <th class="ui-th">Claim Period</th>
+              <th class="ui-th">Invoices</th>
+              <th class="ui-th text-right">Total Claim Amount</th>
+              <th class="ui-th text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="savedBody" class="divide-y"></tbody>
+        </table>
+        <div id="savedEmpty" class="px-4 py-8 text-center text-sm text-muted-foreground">
+          No saved claims
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Dialog Modal -->
+  <div id="modalBg" hidden class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4 backdrop-blur-[1px]">
+    <div role="dialog" aria-modal="true" class="ui-card max-h-[85vh] w-full max-w-xl overflow-y-auto p-6 shadow-xl">
+      <div class="mb-4 flex items-center justify-between">
+        <h3 id="modalTitle" class="text-base font-semibold">Claim Summary</h3>
+        <button type="button" id="closeModal" class="ui-btn ui-btn-outline ui-btn-sm">Close</button>
+      </div>
+      <div id="modalBody" class="text-sm"></div>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const ALLOWED = new Set(["pdf", "png", "jpg", "jpeg", "csv", "xlsx", "xls", "txt"]);
+      const MAX_SIZE = 10 * 1024 * 1024;
+      const MAX_INVOICES = 50;
+      const MAX_AMOUNT = 10000000;
+      const MAX_PERIOD_DAYS = 366;
+      const HOSPITALS = [
+        { id: "apollo", name: "Apollo Hospitals" },
+        { id: "fortis", name: "Fortis Healthcare" },
+        { id: "manipal", name: "Manipal Hospitals" },
+        { id: "max", name: "Max Super Speciality Hospital" },
+        { id: "narayana", name: "Narayana Health" },
+        { id: "aster", name: "Aster CMI Hospital" },
+      ];
+      const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+      const SHORT_MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+      const state = { invoices: [], nextId: 1, online: false };
+
+      const $ = (id) => document.getElementById(id);
+      const todayStr = () => {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      };
+      const hospitalNameOf = (id) => (HOSPITALS.find((h) => h.id === id) || {}).name || "";
+      const fmtDisplayDate = (iso) => {
+        if (!iso) return "";
+        const [y, m, d] = iso.split("-").map(Number);
+        return `${SHORT_MONTHS[m - 1]} ${d}, ${y}`;
+      };
+      const fmt = (n) => (Number.isFinite(n) ? n : 0).toLocaleString(undefined, { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 });
+      const fmt2 = (n) => (Number.isFinite(n) ? n : 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const extOf = (name) => name.includes(".") ? name.split(".").pop().toLowerCase() : "inv";
+      const toB64 = (file) => new Promise((res, rej) => {
+        const r = new FileReader();
+        r.onload = () => res(String(r.result));
+        r.onerror = () => rej(new Error("Read failed"));
+        r.readAsDataURL(file);
+      });
+      const refreshIcons = () => { if (window.lucide) window.lucide.createIcons(); };
+
+      function toast(msg, type = "") {
+        const el = document.createElement("div");
+        const color = type === "error"
+          ? "bg-destructive text-destructive-foreground"
+          : "bg-primary text-primary-foreground";
+        el.className = `fixed bottom-5 right-5 z-[90] rounded-md px-4 py-2.5 text-sm font-medium shadow-lg ${color}`;
+        el.textContent = msg;
+        document.body.appendChild(el);
+        setTimeout(() => el.remove(), 3000);
+      }
+
+      function showErrorBanner(title, fieldErrors = []) {
+        $("errorBannerTitle").textContent = title;
+        const list = $("errorBannerList");
+        list.innerHTML = "";
+        if (Array.isArray(fieldErrors) && fieldErrors.length > 0) {
+          fieldErrors.forEach((e) => {
+            const li = document.createElement("li");
+            li.textContent = e.message || String(e);
+            list.appendChild(li);
+          });
+          list.hidden = false;
+        } else {
+          list.hidden = true;
+        }
+        $("errorBanner").hidden = false;
+      }
+
+      function clearErrorBanner() {
+        $("errorBanner").hidden = true;
+        $("errorBannerList").innerHTML = "";
+      }
+
+      async function apiFetch(url, options = {}) {
+        let res;
+        try {
+          res = await fetch(url, options);
+        } catch {
+          const err = new Error("Unable to reach the Python backend. Check that it is running.");
+          err.code = "NETWORK_ERROR";
+          throw err;
+        }
+        let data = null;
+        try {
+          data = await res.json();
+        } catch {
+          if (!res.ok) {
+            const err = new Error(`Server returned HTTP ${res.status}.`);
+            err.status = res.status;
+            throw err;
+          }
+        }
+        if (!res.ok) {
+          const err = new Error((data && data.error) || `Request failed (HTTP ${res.status}).`);
+          err.status = res.status;
+          err.code = data && data.code;
+          err.errors = (data && data.errors) || [];
+          throw err;
+        }
+        return data;
+      }
+
+      function closeAllPopovers() {
+        $("hospitalMenu").hidden = true;
+        $("hospitalTrigger").setAttribute("aria-expanded", "false");
+        $("periodFromCal").hidden = true;
+        $("periodToCal").hidden = true;
+      }
+
+      function renderHospitalMenu() {
+        const menu = $("hospitalMenu");
+        const selected = $("hospital").value;
+        menu.innerHTML = "";
+        HOSPITALS.forEach((h) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.role = "option";
+          btn.setAttribute("aria-selected", String(selected === h.id));
+          btn.className = "relative flex w-full cursor-pointer select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-left text-sm outline-none hover:bg-accent hover:text-accent-foreground";
+          btn.innerHTML = `${selected === h.id ? '<span class="absolute left-2 flex h-3.5 w-3.5 items-center justify-center"><i data-lucide="check" class="h-4 w-4"></i></span>' : ""}<span class="truncate">${h.name}</span>`;
+          btn.onclick = () => {
+            setHospitalValue(h.id);
+            closeAllPopovers();
+            validate();
+          };
+          menu.appendChild(btn);
+        });
+        refreshIcons();
+      }
+
+      function setHospitalValue(id) {
+        $("hospital").value = id;
+        const name = hospitalNameOf(id);
+        const textEl = $("hospitalTriggerText");
+        textEl.textContent = name || "Select a hospital...";
+        textEl.classList.toggle("text-muted-foreground", !name);
+      }
+
+      function setDateValue(inputId, textId, placeholder, iso) {
+        $(inputId).value = iso;
+        const el = $(textId);
+        el.textContent = iso ? fmtDisplayDate(iso) : placeholder;
+        el.classList.toggle("text-muted-foreground", !iso);
+      }
+
+      function createCalendar(calId, inputId, textId, placeholder) {
+        const now = new Date();
+        let viewYear = now.getFullYear();
+        let viewMonth = now.getMonth();
+
+        function draw() {
+          const cal = $(calId);
+          const today = todayStr();
+          const current = $(inputId).value;
+          const fromVal = $("periodFrom").value;
+          const toVal = $("periodTo").value;
+
+          const firstDay = new Date(viewYear, viewMonth, 1).getDay();
+          const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+          let cells = "";
+          for (let i = 0; i < firstDay; i++) cells += `<div></div>`;
+          for (let day = 1; day <= daysInMonth; day++) {
+            const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+            const isFuture = iso > today;
+            const isSelected = iso === current;
+            const isToday = iso === today;
+            const inRange = fromVal && toVal && iso > fromVal && iso < toVal;
+
+            let cls = "h-8 w-8 rounded-md text-xs font-medium transition-colors ";
+            if (isFuture) cls += "text-muted-foreground/40 cursor-not-allowed";
+            else if (isSelected) cls += "bg-primary text-primary-foreground hover:bg-primary/90";
+            else if (inRange) cls += "bg-accent text-accent-foreground hover:bg-accent/80";
+            else if (isToday) cls += "bg-secondary text-secondary-foreground font-semibold hover:bg-accent";
+            else cls += "hover:bg-accent hover:text-accent-foreground";
+
+            cells += `<button type="button" data-date="${iso}" ${isFuture ? "disabled" : ""} class="${cls}">${day}</button>`;
+          }
+
+          cal.innerHTML = `
+            <div class="mb-2 flex items-center justify-between">
+              <button type="button" data-nav="-1" aria-label="Previous month" class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-input bg-card text-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+              </button>
+              <span class="text-sm font-medium">${MONTHS[viewMonth]} ${viewYear}</span>
+              <button type="button" data-nav="1" aria-label="Next month" class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-input bg-card text-foreground shadow-sm transition-colors hover:bg-accent hover:text-accent-foreground cursor-pointer">
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></svg>
+              </button>
+            </div>
+            <div class="mb-1 grid grid-cols-7 text-center text-[11px] font-medium text-muted-foreground">
+              <span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span>
+            </div>
+            <div class="grid grid-cols-7 gap-0.5 text-center">${cells}</div>
+            <div class="mt-2 flex justify-between border-t pt-2">
+              <button type="button" data-clear="1" class="ui-btn ui-btn-ghost h-7 px-2 text-xs text-muted-foreground">Clear</button>
+              <button type="button" data-today="${today}" class="ui-btn ui-btn-outline h-7 px-2.5 text-xs">Today</button>
+            </div>
+          `;
+
+          cal.querySelectorAll("[data-nav]").forEach((b) => {
+            b.onclick = (e) => {
+              e.stopPropagation();
+              const dir = Number(b.dataset.nav);
+              viewMonth += dir;
+              if (viewMonth < 0) { viewMonth = 11; viewYear--; }
+              if (viewMonth > 11) { viewMonth = 0; viewYear++; }
+              draw();
+            };
+          });
+          cal.querySelectorAll("[data-date]").forEach((b) => {
+            b.onclick = (e) => {
+              e.stopPropagation();
+              setDateValue(inputId, textId, placeholder, b.dataset.date);
+              closeAllPopovers();
+              validate();
+            };
+          });
+          cal.querySelector("[data-clear]").onclick = (e) => {
+            e.stopPropagation();
+            setDateValue(inputId, textId, placeholder, "");
+            closeAllPopovers();
+            validate();
+          };
+          cal.querySelector("[data-today]").onclick = (e) => {
+            e.stopPropagation();
+            setDateValue(inputId, textId, placeholder, today);
+            closeAllPopovers();
+            validate();
+          };
+          refreshIcons();
+        }
+
+        return () => {
+          const val = $(inputId).value;
+          if (val) {
+            const [y, m] = val.split("-").map(Number);
+            viewYear = y;
+            viewMonth = m - 1;
+          }
+          draw();
+        };
+      }
+
+      function validate() {
+        let ok = true;
+        const hospTrigger = $("hospitalTrigger");
+        const fromTrigger = $("periodFromTrigger");
+        const toTrigger = $("periodToTrigger");
+        const today = todayStr();
+
+        const hospOk = Boolean($("hospital").value);
+        hospTrigger.classList.toggle("invalid", !hospOk);
+        $("hospitalErr").textContent = hospOk ? "" : "Please select a hospital.";
+        if (!hospOk) ok = false;
+
+        const f = $("periodFrom").value, t = $("periodTo").value;
+        let periodMsg = "";
+        if (!f || !t) {
+          periodMsg = "Please choose both start and end dates.";
+        } else if (f > today || t > today) {
+          periodMsg = "Claim period dates cannot be in the future.";
+        } else if (f > t) {
+          periodMsg = "End date cannot be earlier than start date.";
+        } else {
+          const days = (new Date(t) - new Date(f)) / 86400000;
+          if (days > MAX_PERIOD_DAYS) periodMsg = `Claim period cannot exceed ${MAX_PERIOD_DAYS} days.`;
+        }
+        fromTrigger.classList.toggle("invalid", Boolean(periodMsg));
+        toTrigger.classList.toggle("invalid", Boolean(periodMsg));
+        $("periodErr").textContent = periodMsg;
+        if (periodMsg) ok = false;
+
+        return ok;
+      }
+
+      function validateRowAmount(amt) {
+        if (!Number.isFinite(amt) || amt <= 0) return "Must be > 0";
+        if (amt > MAX_AMOUNT) return `Max ${MAX_AMOUNT.toLocaleString()}`;
+        return "";
+      }
+
+      function updateTotals() {
+        let run = 0;
+        const terms = [];
+        const totalAll = state.invoices.reduce((s, i) => s + (i.amount || 0), 0);
+        state.invoices.forEach((inv, idx) => {
+          const prev = run;
+          run = Math.round((run + (inv.amount || 0)) * 100) / 100;
+          terms.push(fmt(inv.amount || 0));
+          const cell = document.querySelector(`[data-cum="${inv.id}"]`);
+          if (cell) {
+            cell.querySelector(".cum-val").textContent = fmt2(run);
+            cell.querySelector(".cum-expr").textContent = idx === 0 ? fmt(inv.amount || 0) : `${fmt(prev)} + ${fmt(inv.amount || 0)}`;
+          }
+          const bar = document.querySelector(`[data-step="${inv.id}"]`);
+          if (bar) {
+            bar.querySelector(".step-sum").textContent = fmt2(run);
+            bar.querySelector(".bar-fill").style.width = `${totalAll > 0 ? Math.min(100, (run / totalAll) * 100) : 0}%`;
+          }
+        });
+        $("hdrTotal").textContent = fmt2(run);
+        $("sideTotal").textContent = fmt2(run);
+        $("footerTotal").textContent = fmt2(run);
+        $("formulaText").textContent = terms.length ? `${terms.join(" + ")} = ${fmt(run)}` : "0";
+      }
+
+      function render() {
+        const count = state.invoices.length;
+        $("gridTable").hidden = !count;
+        $("emptyState").hidden = !!count;
+        $("formulaBar").hidden = !count;
+        $("clearBtn").disabled = !count;
+        $("csvBtn").disabled = !count;
+        $("hdrCount").textContent = String(count);
+        $("gridCount").textContent = `${count} ${count === 1 ? "file" : "files"}`;
+        $("sideMeta").textContent = `${count} ${count === 1 ? "invoice" : "invoices"}`;
+
+        const body = $("gridBody");
+        const steps = $("steps");
+        body.innerHTML = "";
+        steps.innerHTML = "";
+
+        state.invoices.forEach((inv, idx) => {
+          const tr = document.createElement("tr");
+          tr.className = "transition-colors hover:bg-muted/40";
+          tr.innerHTML = `
+            <td class="ui-td tabular-nums text-muted-foreground">${idx + 1}</td>
+            <td class="ui-td"><div class="flex items-center gap-2"><span class="ui-badge border-transparent bg-secondary text-secondary-foreground uppercase">${inv.ext.slice(0, 4)}</span><span class="file-title truncate font-medium max-w-[200px]"></span></div></td>
+            <td class="ui-td text-right"><input type="number" class="ui-input h-8 w-24 ml-auto text-right font-medium tabular-nums" min="0.01" max="${MAX_AMOUNT}" step="0.01" value="${inv.amount}" /><span class="row-err mt-0.5 block text-right text-[11px] text-destructive"></span></td>
+            <td class="ui-td text-right tabular-nums" data-cum="${inv.id}"><span class="cum-val font-semibold">0.00</span><span class="cum-expr block text-[11px] text-muted-foreground"></span></td>
+            <td class="ui-td text-right whitespace-nowrap"></td>
+          `;
+          tr.querySelector(".file-title").textContent = inv.name;
+          const amtInput = tr.querySelector("input");
+          const rowErr = tr.querySelector(".row-err");
+          const applyRowErr = (val) => {
+            const msg = validateRowAmount(val);
+            amtInput.classList.toggle("invalid", Boolean(msg));
+            rowErr.textContent = msg;
+          };
+          applyRowErr(inv.amount);
+          amtInput.addEventListener("input", (e) => {
+            const v = parseFloat(e.target.value);
+            inv.amount = Number.isFinite(v) && v >= 0 ? v : 0;
+            applyRowErr(inv.amount);
+            updateTotals();
+          });
+
+          const actionsTd = tr.lastElementChild;
+          if (inv.file) {
+            const view = document.createElement("button");
+            view.className = "ui-btn ui-btn-outline ui-btn-sm mr-1";
+            view.textContent = "View";
+            view.onclick = () => {
+              const url = URL.createObjectURL(inv.file);
+              $("modalTitle").textContent = inv.name;
+              $("modalBody").innerHTML = ["png", "jpg", "jpeg"].includes(inv.ext)
+                ? `<img src="${url}" class="mx-auto max-h-[65vh] rounded-md" />`
+                : `<iframe src="${url}" class="h-[60vh] w-full rounded-md border"></iframe>`;
+              $("modalBg").hidden = false;
+            };
+            actionsTd.appendChild(view);
+          }
+          const del = document.createElement("button");
+          del.className = "ui-btn ui-btn-destructive-ghost ui-btn-sm px-2";
+          del.title = "Remove";
+          del.innerHTML = '<i data-lucide="trash-2" class="h-3.5 w-3.5"></i>';
+          del.onclick = () => { state.invoices = state.invoices.filter((i) => i.id !== inv.id); render(); };
+          actionsTd.appendChild(del);
+          body.appendChild(tr);
+
+          const st = document.createElement("div");
+          st.className = "rounded-md border bg-card p-2 text-xs";
+          st.dataset.step = String(inv.id);
+          st.innerHTML = `<div class="flex justify-between gap-2 tabular-nums"><span class="step-name truncate text-muted-foreground"></span><span class="step-sum font-semibold">0.00</span></div><div class="mt-1.5 h-1 overflow-hidden rounded-full bg-secondary"><div class="bar-fill h-full bg-primary transition-all" style="width:0%"></div></div>`;
+          st.querySelector(".step-name").textContent = `#${idx + 1} ${inv.name}`;
+          steps.appendChild(st);
+        });
+
+        updateTotals();
+        refreshIcons();
+      }
+
+      async function parseAmountFromContent(file) {
+        if (!state.online) return { amount: 0, source: "none" };
+        try {
+          const content_base64 = await toB64(file);
+          return await apiFetch("/api/parse-amount", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ file_name: file.name, content_base64 }),
+          });
+        } catch (err) {
+          showErrorBanner(err.message, err.errors);
+          return { amount: 0, source: "error" };
+        }
+      }
+
+      async function addFiles(files) {
+        const toAdd = [];
+        Array.from(files).forEach((f) => {
+          if (state.invoices.length + toAdd.length >= MAX_INVOICES) return toast(`Max ${MAX_INVOICES} invoices per claim.`, "error");
+          const ext = extOf(f.name);
+          if (!ALLOWED.has(ext)) return toast(`Unsupported: ${f.name}`, "error");
+          if (f.size === 0) return toast(`Empty file: ${f.name}`, "error");
+          if (f.size > MAX_SIZE) return toast(`Too large (>10MB): ${f.name}`, "error");
+          const dup = [...state.invoices, ...toAdd].some((i) => i.name.toLowerCase() === f.name.toLowerCase() && i.size === f.size);
+          if (dup) return toast(`Duplicate skipped: ${f.name}`, "error");
+          toAdd.push({ id: state.nextId++, name: f.name, size: f.size, ext, amount: 0, file: f });
+        });
+        if (!toAdd.length) return;
+
+        state.invoices.push(...toAdd);
+        render();
+
+        let extractedCount = 0;
+        await Promise.all(
+          toAdd.map(async (item) => {
+            const parsed = await parseAmountFromContent(item.file);
+            if (parsed.amount > 0) {
+              item.amount = parsed.amount;
+              extractedCount++;
+            }
+          })
+        );
+        render();
+
+        if (extractedCount > 0) {
+          toast(`Extracted amount from ${extractedCount}/${toAdd.length} file(s).`, "success");
+        } else {
+          toast(`Added ${toAdd.length} file(s). Enter amounts manually.`);
+        }
+      }
+
+      function showSummary(claim, title) {
+        $("modalTitle").textContent = title;
+        const rows = claim.invoices.map((i, idx) =>
+          `<tr class="border-t"><td class="ui-td">${i.sort_order || idx + 1}</td><td class="ui-td">${i.url ? `<a href="${i.url}" target="_blank" class="underline underline-offset-2">${i.file_name}</a>` : i.file_name}</td><td class="ui-td text-right tabular-nums">${fmt2(i.amount)}</td><td class="ui-td text-right font-semibold tabular-nums">${fmt2(i.cumulative_sum)}</td></tr>`
+        ).join("");
+        $("modalBody").innerHTML = `
+          <div class="space-y-2 border-b pb-3 text-sm">
+            <div class="flex justify-between"><span class="text-muted-foreground">Claim ID</span><strong>${claim.id ? "#" + claim.id : "Local preview"}</strong></div>
+            <div class="flex justify-between"><span class="text-muted-foreground">Hospital</span><strong>${claim.hospital_name}</strong></div>
+            <div class="flex justify-between"><span class="text-muted-foreground">Claim Period</span><strong>${claim.period_from} to ${claim.period_to}</strong></div>
+            <div class="flex justify-between text-base"><span class="text-muted-foreground">Total Claim Amount</span><strong class="tabular-nums">${fmt2(claim.total_amount)}</strong></div>
+          </div>
+          <div class="mt-3 overflow-x-auto rounded-lg border">
+            <table class="w-full border-collapse">
+              <thead class="bg-muted/50"><tr><th class="ui-th">#</th><th class="ui-th">Invoice</th><th class="ui-th text-right">Amount</th><th class="ui-th text-right">Running Total</th></tr></thead>
+              <tbody>${rows}</tbody>
+            </table>
+          </div>
+        `;
+        $("modalBg").hidden = false;
+      }
+
+      async function loadClaims() {
+        if (!state.online) return;
+        try {
+          const { claims = [] } = await apiFetch("/api/claims");
+          $("savedTable").hidden = !claims.length;
+          $("savedEmpty").hidden = !!claims.length;
+          $("savedBody").innerHTML = "";
+          claims.forEach((c) => {
+            const tr = document.createElement("tr");
+            tr.className = "transition-colors hover:bg-muted/40";
+            tr.innerHTML = `<td class="ui-td font-medium">#${c.id}</td><td class="ui-td">${c.hospital_name}</td><td class="ui-td text-muted-foreground">${c.period_from} to ${c.period_to}</td><td class="ui-td">${c.invoice_count}</td><td class="ui-td text-right font-semibold tabular-nums">${fmt2(c.total_amount)}</td><td class="ui-td text-right whitespace-nowrap"></td>`;
+            const td = tr.lastElementChild;
+            const v = document.createElement("button");
+            v.className = "ui-btn ui-btn-outline ui-btn-sm mr-1"; v.textContent = "View";
+            v.onclick = () => showSummary(c, `Claim #${c.id}`);
+            const csv = document.createElement("a");
+            csv.className = "ui-btn ui-btn-outline ui-btn-sm mr-1"; csv.textContent = "CSV"; csv.href = `/api/claims/${c.id}/export`;
+            const d = document.createElement("button");
+            d.className = "ui-btn ui-btn-destructive-ghost ui-btn-sm px-2";
+            d.innerHTML = '<i data-lucide="trash-2" class="h-3.5 w-3.5"></i>';
+            d.onclick = async () => {
+              try {
+                await apiFetch(`/api/claims/${c.id}`, { method: "DELETE" });
+                toast(`Deleted claim #${c.id}.`);
+                loadClaims();
+              } catch (err) {
+                showErrorBanner(err.message, err.errors);
+              }
+            };
+            td.append(v, csv, d);
+            $("savedBody").appendChild(tr);
+          });
+          refreshIcons();
+        } catch (err) {
+          showErrorBanner(err.message, err.errors);
+        }
+      }
+
+      async function checkApi() {
+        try {
+          await apiFetch("/api/health");
+          state.online = true;
+          $("savedSection").hidden = false;
+          loadClaims();
+        } catch {
+          state.online = false;
+        }
+      }
+
+      // Wire events
+      $("dropzone").onclick = () => $("fileInput").click();
+      $("fileInput").onchange = (e) => { addFiles(e.target.files); e.target.value = ""; };
+      ["dragenter", "dragover"].forEach((ev) => $("dropzone").addEventListener(ev, (e) => { e.preventDefault(); $("dropzone").classList.add("border-primary", "bg-muted/80"); }));
+      ["dragleave", "drop"].forEach((ev) => $("dropzone").addEventListener(ev, (e) => { e.preventDefault(); $("dropzone").classList.remove("border-primary", "bg-muted/80"); }));
+      $("dropzone").addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
+
+      $("clearBtn").onclick = () => { state.invoices = []; render(); };
+      $("csvBtn").onclick = () => {
+        let run = 0;
+        const rows = [["Hospital", "From", "To", "#", "Invoice", "Amount", "Running Total"]];
+        const hosp = hospitalNameOf($("hospital").value);
+        state.invoices.forEach((i, idx) => { run += i.amount || 0; rows.push([hosp, $("periodFrom").value, $("periodTo").value, idx + 1, i.name, (i.amount || 0).toFixed(2), run.toFixed(2)]); });
+        const blob = new Blob([rows.map((r) => r.map((x) => `"${String(x).replace(/"/g, '""')}"`).join(",")).join("\n")], { type: "text/csv" });
+        const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "hospital-claim.csv"; a.click();
+      };
+
+      $("submitBtn").onclick = async () => {
+        if (!validate()) return toast("Please fix required fields.", "error");
+        if (!state.invoices.length) return toast("Add at least one invoice.", "error");
+        const invalidRow = state.invoices.find((i) => validateRowAmount(i.amount));
+        if (invalidRow) return toast(`Fix amount for ${invalidRow.name}: ${validateRowAmount(invalidRow.amount)}`, "error");
+        const total = state.invoices.reduce((s, i) => s + (i.amount || 0), 0);
+        if (total <= 0) return toast("Total must be greater than 0.", "error");
+
+        if (!state.online) {
+          let run = 0;
+          return showSummary({
+            id: null,
+            hospital_name: hospitalNameOf($("hospital").value),
+            period_from: $("periodFrom").value,
+            period_to: $("periodTo").value,
+            total_amount: total,
+            invoices: state.invoices.map((i, idx) => ({ sort_order: idx + 1, file_name: i.name, amount: i.amount || 0, cumulative_sum: (run += i.amount || 0) })),
+          }, "Claim Summary");
+        }
+
+        clearErrorBanner();
+        const btn = $("submitBtn");
+        btn.disabled = true;
+        btn.textContent = "Saving...";
+        try {
+          const invoices = await Promise.all(state.invoices.map(async (i) => ({
+            name: i.name, size: i.size || 0, amount: i.amount || 0,
+            content_base64: i.file ? await toB64(i.file) : null,
+          })));
+          const data = await apiFetch("/api/claims", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ hospital_id: $("hospital").value, period_from: $("periodFrom").value, period_to: $("periodTo").value, invoices }),
+          });
+          toast(`Claim #${data.claim.id} saved.`, "success");
+          showSummary(data.claim, `Claim #${data.claim.id} Saved`);
+          loadClaims();
+        } catch (err) {
+          showErrorBanner(err.message, err.errors);
+          toast(err.message, "error");
+        } finally {
+          btn.disabled = false;
+          btn.textContent = "Submit Claim";
+        }
+      };
+
+      $("refreshBtn").onclick = loadClaims;
+      $("closeModal").onclick = () => { $("modalBg").hidden = true; };
+      $("modalBg").onclick = (e) => { if (e.target === $("modalBg")) $("modalBg").hidden = true; };
+      // Custom shadcn/ui Select & Calendar Popover wiring
+      const openFromCal = createCalendar("periodFromCal", "periodFrom", "periodFromText", "Pick start date");
+      const openToCal = createCalendar("periodToCal", "periodTo", "periodToText", "Pick end date");
+
+      $("hospitalTrigger").onclick = (e) => {
+        e.stopPropagation();
+        const isOpen = !$("hospitalMenu").hidden;
+        closeAllPopovers();
+        if (!isOpen) {
+          renderHospitalMenu();
+          $("hospitalMenu").hidden = false;
+          $("hospitalTrigger").setAttribute("aria-expanded", "true");
+        }
+      };
+
+      $("periodFromTrigger").onclick = (e) => {
+        e.stopPropagation();
+        const isOpen = !$("periodFromCal").hidden;
+        closeAllPopovers();
+        if (!isOpen) {
+          openFromCal();
+          $("periodFromCal").hidden = false;
+        }
+      };
+
+      $("periodToTrigger").onclick = (e) => {
+        e.stopPropagation();
+        const isOpen = !$("periodToCal").hidden;
+        closeAllPopovers();
+        if (!isOpen) {
+          openToCal();
+          $("periodToCal").hidden = false;
+        }
+      };
+
+      document.addEventListener("click", (e) => {
+        if (
+          !$("hospitalSelectWrap").contains(e.target) &&
+          !$("fromDateWrap").contains(e.target) &&
+          !$("toDateWrap").contains(e.target)
+        ) {
+          closeAllPopovers();
+        }
+      });
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          closeAllPopovers();
+          $("modalBg").hidden = true;
+        }
+      });
+
+      $("dismissErrorBtn").onclick = clearErrorBanner;
+      window.addEventListener("error", (e) => showErrorBanner(e.message || "Unexpected UI error."));
+      window.addEventListener("unhandledrejection", (e) => showErrorBanner((e.reason && e.reason.message) || "Unexpected async error."));
+
+      render();
+      checkApi();
+      refreshIcons();
+    })();
+  </script>
+</body>
+</html>
