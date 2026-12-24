@@ -735,13 +735,13 @@
           const diff = Math.round((invoiceAmt - calcAmt) * 100) / 100;
           if (Math.abs(diff) <= 0.01) {
             el.textContent = "0.00";
-            el.className = "var-cell ui-td text-right tabular-nums text-muted-foreground";
+            el.className = "var-cell ui-td text-right tabular-nums bg-muted/60 text-muted-foreground";
           } else if (diff > 0) {
             el.textContent = `+${fmt2(diff)}`;
-            el.className = "var-cell ui-td text-right tabular-nums font-semibold text-destructive";
+            el.className = "var-cell ui-td text-right tabular-nums font-bold bg-red-100 text-red-900";
           } else {
             el.textContent = `-${fmt2(Math.abs(diff))}`;
-            el.className = "var-cell ui-td text-right tabular-nums font-semibold text-emerald-600";
+            el.className = "var-cell ui-td text-right tabular-nums font-bold bg-emerald-100 text-emerald-900";
           }
         };
         sortedItems.slice(0, state.aggLimit).forEach(([desc, a]) => {
