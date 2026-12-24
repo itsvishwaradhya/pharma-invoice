@@ -274,7 +274,7 @@
               <h3 class="mb-2 text-sm font-semibold">Item-wise Aggregates (across uploaded PDFs)</h3>
               <div class="overflow-x-auto rounded-lg border">
                 <table class="w-full border-collapse">
-                  <thead class="bg-muted/50"><tr><th class="ui-th text-left">Item Description</th><th class="ui-th text-right">Files</th><th class="ui-th text-right">Qty</th><th class="ui-th text-right">Taxable</th><th class="ui-th text-right">Tax</th><th class="ui-th text-right">Amount</th></tr></thead>
+                  <thead class="bg-muted/50"><tr><th class="ui-th text-left">Item Description</th><th class="ui-th text-right">Files</th><th class="ui-th text-right">Qty</th><th class="ui-th text-right">Taxable</th><th class="ui-th text-right">Tax</th><th class="ui-th text-right">Invoice Amount</th><th class="ui-th text-right w-28">Price</th><th class="ui-th text-right">Amount</th></tr></thead>
                   <tbody id="aggItemsBody"></tbody>
                 </table>
               </div>
@@ -378,7 +378,7 @@
       ];
       const MONTHS = ["January","February","March","April","May","June","July","August","September","October","November","December"];
       const SHORT_MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-      const state = { invoices: [], nextId: 1, online: false, expanded: new Set(), subtab: "invoices", itemLimits: {}, aggLimit: 10 };
+      const state = { invoices: [], nextId: 1, online: false, expanded: new Set(), subtab: "invoices", itemLimits: {}, aggLimit: 10, itemPrices: {} };
 
       const $ = (id) => document.getElementById(id);
       const todayStr = () => {
@@ -676,18 +676,44 @@
         const byItem = new Map();
         const bySlab = new Map();
         flat.forEach((it) => {
-          const a = byItem.get(it.description) || { files: new Set(), qty: 0, taxable: 0, tax: 0, amount: 0 };
+          const a = byItem.get(it.description) || { files: new Set(), qty: 0, taxable: 0, tax: 0, amount: 0, defaultPrice: 0 };
           a.files.add(it.fileId); a.qty += it.qty || 0; a.taxable += it.taxable || 0; a.tax += it.tax || 0; a.amount += it.amount || 0;
+          if (!a.defaultPrice && Number.isFinite(it.list_price) && it.list_price > 0) a.defaultPrice = it.list_price;
           byItem.set(it.description, a);
           const s = bySlab.get(it.tax_pct) || { count: 0, qty: 0, taxable: 0, tax: 0, amount: 0 };
           s.count++; s.qty += it.qty || 0; s.taxable += it.taxable || 0; s.tax += it.tax || 0; s.amount += it.amount || 0;
           bySlab.set(it.tax_pct, s);
         });
         const sortedItems = [...byItem.entries()].sort((x, y) => y[1].amount - x[1].amount);
-        $("aggItemsBody").innerHTML = sortedItems
-          .slice(0, state.aggLimit)
-          .map(([desc, a]) => `<tr><td class="ui-td">${esc(desc)}</td><td class="ui-td text-right tabular-nums">${a.files.size}</td><td class="ui-td text-right tabular-nums">${esc(a.qty)}</td><td class="ui-td text-right tabular-nums">${fmt2(a.taxable)}</td><td class="ui-td text-right tabular-nums">${fmt2(a.tax)}</td><td class="ui-td text-right tabular-nums font-medium">${fmt2(a.amount)}</td></tr>`)
-          .join("");
+        const aggBody = $("aggItemsBody");
+        aggBody.innerHTML = "";
+        sortedItems.slice(0, state.aggLimit).forEach(([desc, a]) => {
+          const hasCustom = Object.prototype.hasOwnProperty.call(state.itemPrices, desc);
+          const priceVal = hasCustom ? state.itemPrices[desc] : a.defaultPrice;
+          const calcAmount = (Number.isFinite(priceVal) ? priceVal : 0) * a.qty;
+
+          const tr = document.createElement("tr");
+          tr.className = "border-t transition-colors hover:bg-muted/40";
+          tr.innerHTML = `
+            <td class="ui-td">${esc(desc)}</td>
+            <td class="ui-td text-right tabular-nums">${a.files.size}</td>
+            <td class="ui-td text-right tabular-nums">${esc(a.qty)}</td>
+            <td class="ui-td text-right tabular-nums">${fmt2(a.taxable)}</td>
+            <td class="ui-td text-right tabular-nums">${fmt2(a.tax)}</td>
+            <td class="ui-td text-right tabular-nums font-medium">${fmt2(a.amount)}</td>
+            <td class="ui-td text-right"><input type="number" min="0" step="0.01" placeholder="0.00" class="price-input ui-input h-8 w-24 ml-auto text-right tabular-nums" value="${priceVal > 0 ? priceVal : ""}" /></td>
+            <td class="calc-amt ui-td text-right tabular-nums font-semibold">${fmt2(calcAmount)}</td>
+          `;
+          const input = tr.querySelector(".price-input");
+          const calcCell = tr.querySelector(".calc-amt");
+          input.addEventListener("input", (e) => {
+            const parsed = parseFloat(e.target.value);
+            const nextPrice = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
+            state.itemPrices[desc] = nextPrice;
+            calcCell.textContent = fmt2(nextPrice * a.qty);
+          });
+          aggBody.appendChild(tr);
+        });
         const aggBtn = $("aggLoadMoreBtn");
         const remaining = sortedItems.length - Math.min(state.aggLimit, sortedItems.length);
         aggBtn.hidden = remaining <= 0;
