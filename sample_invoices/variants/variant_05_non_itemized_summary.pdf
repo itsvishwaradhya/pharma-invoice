@@ -1,0 +1,81 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 841.89 595.28] /Contents 4 0 R /Resources << /Font << /F1 5 0 R /F2 6 0 R /F3 7 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 1541 >>
+stream
+0.50 w
+0.290 0.220 0.480 rg
+0.00 513.28 841.89 82.00 re f
+1.000 1.000 1.000 rg
+BT /F2 18.0 Tf 44.00 557.28 Td (ASTER DIAGNOSTICS & PHARMACY SERVICES) Tj ET
+0.900 0.880 0.980 rg
+BT /F1 9.5 Tf 44.00 537.28 Td (Consolidated Monthly Claim Statement  |  Non-Itemized Summary) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 11.0 Tf 613.20 549.28 Td (Statement #: CONSOL/2026-12/09) Tj ET
+0.900 0.880 0.980 rg
+BT /F1 9.0 Tf 718.44 532.28 Td (Date: 22-Dec-2026) Tj ET
+0.80 w
+0.970 0.960 0.990 rg
+0.290 0.220 0.480 RG
+44.00 357.28 754.00 120.00 re B
+0.290 0.220 0.480 rg
+BT /F2 10.0 Tf 64.00 447.28 Td (Billed To:) Tj ET
+0.080 0.100 0.140 rg
+BT /F2 11.0 Tf 140.00 447.28 Td (Aster CMI Hospital, Hebbal, Bengaluru - 560092) Tj ET
+0.290 0.220 0.480 rg
+BT /F2 10.0 Tf 64.00 421.28 Td (Billing Period:) Tj ET
+0.080 0.100 0.140 rg
+BT /F1 10.0 Tf 140.00 421.28 Td (01-Dec-2026 to 22-Dec-2026) Tj ET
+0.290 0.220 0.480 rg
+BT /F2 10.0 Tf 64.00 395.28 Td (Description:) Tj ET
+0.080 0.100 0.140 rg
+BT /F1 10.0 Tf 140.00 395.28 Td (Consolidated inpatient pharmacy & consumables retainer \(attached schedules held on file\).) Tj ET
+0.50 w
+0.290 0.220 0.480 rg
+498.00 251.28 300.00 74.00 re f
+0.920 0.900 1.000 rg
+BT /F2 12.0 Tf 518.00 295.28 Td (Grand Total \(INR\)) Tj ET
+1.000 1.000 1.000 rg
+BT /F2 20.0 Tf 632.40 269.28 Td (Rs. 18,450.00) Tj ET
+0.350 0.350 0.420 rg
+BT /F1 9.5 Tf 44.00 285.28 Td (Note: This invoice intentionally has NO line-item table.) Tj ET
+0.450 0.450 0.520 rg
+BT /F1 9.0 Tf 44.00 267.28 Td (Used to verify printed_grand_total fallback behavior.) Tj ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+6 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+7 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+8 0 obj
+<< /Title (Consolidated Statement CONSOL/2026-12/09) >>
+endobj
+xref
+0 9
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000267 00000 n 
+0000001860 00000 n 
+0000001930 00000 n 
+0000002005 00000 n 
+0000002073 00000 n 
+trailer
+<< /Size 9 /Root 1 0 R /Info 8 0 R >>
+startxref
+2144
+%%EOF
