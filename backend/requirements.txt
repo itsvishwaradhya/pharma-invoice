@@ -1,1 +1,2 @@
-pypdf>=7.4.2
+# Zero external Python dependencies required.
+# Backend uses only Python stdlib (http.server, sqlite3, urllib.request, decimal).

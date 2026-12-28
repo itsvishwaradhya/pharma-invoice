@@ -16,11 +16,14 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+from calculator import calculate_invoice
 from config import (
     HOSPITALS,
     INDEX_HTML_PATH,
     MAX_FILE_SIZE,
     UPLOADS_DIR,
+    get_gemini_api_key,
+    get_gemini_model,
 )
 from db import format_claim, get_db, init_storage
 from errors import (
@@ -31,7 +34,7 @@ from errors import (
     PayloadTooLargeError,
     ValidationError,
 )
-from pdf_parser import extract_invoice_data
+from gemini_extractor import extract_invoice_with_gemini
 from validators import get_extension, safe_filename, validate_claim_payload, validate_file_signature
 
 
@@ -123,7 +126,15 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
             return
 
         if path == "/api/health":
-            self.send_json({"status": "ok", "service": "hospital-invoice-backend"})
+            self.send_json(
+                {
+                    "status": "ok",
+                    "service": "hospital-invoice-backend",
+                    "extractor": "gemini",
+                    "gemini_configured": bool(get_gemini_api_key()),
+                    "gemini_model": get_gemini_model(),
+                }
+            )
             return
 
         if path == "/api/hospitals":
@@ -223,6 +234,9 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
         if path == "/api/parse-amount":
             self.handle_parse_amount()
             return
+        if path == "/api/calculate":
+            self.handle_calculate()
+            return
         raise NotFoundError(f"Endpoint '{path}' not found.")
 
     def do_DELETE(self) -> None:
@@ -280,16 +294,28 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
         if not validate_file_signature(ext, file_bytes):
             raise BadRequestError(f"File '{filename}' content does not match '.{ext}' format.")
 
-        amount, matched, source, items = extract_invoice_data(ext, file_bytes)
-        self.send_json(
+        # Step 1: Gemini AI extracts ONLY raw printed invoice fields (no arithmetic).
+        extracted = extract_invoice_with_gemini(ext, file_bytes)
+        # Step 2: Deterministic Python function performs ALL calculations.
+        calculated = calculate_invoice(extracted)
+        self.send_json({"file_name": filename, **calculated})
+
+    def handle_calculate(self) -> None:
+        """Pure deterministic calculation endpoint (no AI call)."""
+        body = self.read_json_body()
+        items = body.get("items")
+        if not isinstance(items, list):
+            raise BadRequestError("items must be a list.")
+        calculated = calculate_invoice(
             {
-                "file_name": filename,
-                "amount": amount,
-                "matched": matched,
-                "source": source,
+                "invoice_number": body.get("invoice_number"),
+                "invoice_date": body.get("invoice_date"),
+                "vendor_name": body.get("vendor_name"),
+                "printed_grand_total": body.get("printed_grand_total"),
                 "items": items,
             }
         )
+        self.send_json(calculated)
 
     def handle_create_claim(self) -> None:
         body = self.read_json_body()
@@ -319,6 +345,12 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
                         "amount": inv["amount"],
                         "cumulative_sum": inv["cumulative_sum"],
                         "items": inv.get("items", []),
+                        "calculation_source": inv.get("calculation_source", "manual"),
+                        "printed_grand_total": inv.get("printed_grand_total"),
+                        "discrepancy": inv.get("discrepancy"),
+                        "invoice_number": inv.get("invoice_number"),
+                        "invoice_date": inv.get("invoice_date"),
+                        "vendor_name": inv.get("vendor_name"),
                     }
                 )
         except OSError:
@@ -357,9 +389,11 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
                     """
                     INSERT INTO invoices (
                         claim_id, sort_order, file_name, stored_name,
-                        file_ext, file_size, amount, cumulative_sum, items_json
+                        file_ext, file_size, amount, cumulative_sum, items_json,
+                        calculation_source, printed_total, discrepancy,
+                        invoice_number, invoice_date, vendor_name
                     )
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                     """,
                     [
                         (
@@ -372,6 +406,12 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
                             inv["amount"],
                             inv["cumulative_sum"],
                             json.dumps(inv.get("items", [])),
+                            inv["calculation_source"],
+                            inv["printed_grand_total"],
+                            inv["discrepancy"],
+                            inv["invoice_number"],
+                            inv["invoice_date"],
+                            inv["vendor_name"],
                         )
                         for inv in prepared_invoices
                     ],

@@ -36,14 +36,30 @@ def init_storage() -> None:
                 amount REAL NOT NULL,
                 cumulative_sum REAL NOT NULL,
                 items_json TEXT NOT NULL DEFAULT '[]',
+                calculation_source TEXT NOT NULL DEFAULT 'manual',
+                printed_total REAL,
+                discrepancy REAL,
+                invoice_number TEXT,
+                invoice_date TEXT,
+                vendor_name TEXT,
                 FOREIGN KEY (claim_id) REFERENCES claims(id) ON DELETE CASCADE
             )
             """
         )
-        # Migrate pre-existing databases that lack the items_json column.
+        # Migrate pre-existing databases that lack newer columns.
         cols = {r[1] for r in conn.execute("PRAGMA table_info(invoices)")}
-        if "items_json" not in cols:
-            conn.execute("ALTER TABLE invoices ADD COLUMN items_json TEXT NOT NULL DEFAULT '[]'")
+        migrations = [
+            ("items_json", "TEXT NOT NULL DEFAULT '[]'"),
+            ("calculation_source", "TEXT NOT NULL DEFAULT 'manual'"),
+            ("printed_total", "REAL"),
+            ("discrepancy", "REAL"),
+            ("invoice_number", "TEXT"),
+            ("invoice_date", "TEXT"),
+            ("vendor_name", "TEXT"),
+        ]
+        for col_name, col_def in migrations:
+            if col_name not in cols:
+                conn.execute(f"ALTER TABLE invoices ADD COLUMN {col_name} {col_def}")
         conn.commit()
 
 
@@ -65,7 +81,10 @@ def _parse_items(raw) -> list:
 def format_claim(conn: sqlite3.Connection, claim_row: sqlite3.Row) -> dict:
     inv_rows = conn.execute(
         """
-        SELECT id, sort_order, file_name, stored_name, file_ext, file_size, amount, cumulative_sum, items_json
+        SELECT id, sort_order, file_name, stored_name, file_ext, file_size,
+               amount, cumulative_sum, items_json,
+               calculation_source, printed_total, discrepancy,
+               invoice_number, invoice_date, vendor_name
         FROM invoices
         WHERE claim_id = ?
         ORDER BY sort_order ASC
@@ -84,6 +103,16 @@ def format_claim(conn: sqlite3.Connection, claim_row: sqlite3.Row) -> dict:
             "amount": round(float(r["amount"]), 2),
             "cumulative_sum": round(float(r["cumulative_sum"]), 2),
             "items": _parse_items(r["items_json"]),
+            "calculation_source": r["calculation_source"],
+            "printed_grand_total": round(float(r["printed_total"]), 2)
+            if r["printed_total"] is not None
+            else None,
+            "discrepancy": round(float(r["discrepancy"]), 2)
+            if r["discrepancy"] is not None
+            else None,
+            "invoice_number": r["invoice_number"],
+            "invoice_date": r["invoice_date"],
+            "vendor_name": r["vendor_name"],
             "url": f"/api/uploads/{r['stored_name']}" if r["stored_name"] else None,
         }
         for r in inv_rows

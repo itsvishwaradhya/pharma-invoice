@@ -6,6 +6,9 @@ import re
 from datetime import date, datetime
 from pathlib import Path
 
+from decimal import Decimal
+
+from calculator import calculate_invoice, round_money, to_decimal
 from config import (
     ALLOWED_EXTENSIONS,
     HOSPITAL_MAP,
@@ -53,30 +56,33 @@ def validate_file_signature(ext: str, file_bytes: bytes) -> bool:
     return any(file_bytes.startswith(sig) for sig in signatures)
 
 
-def _sanitize_items(raw) -> list[dict]:
-    """Validate optional per-invoice line items; skip malformed entries."""
+def _sanitize_raw_items(raw) -> list[dict]:
+    """Keep only raw item fields (no client-computed totals are trusted)."""
     if not isinstance(raw, list):
         return []
     items: list[dict] = []
     for entry in raw[:200]:
         if not isinstance(entry, dict):
             continue
-        try:
-            items.append({
-                "description": str(entry.get("description", ""))[:200],
-                "hsn": str(entry.get("hsn", ""))[:16],
-                "batch": str(entry.get("batch", ""))[:32],
-                "expiry": str(entry.get("expiry", ""))[:16],
-                "qty": round(float(entry.get("qty", 0)), 2),
-                "list_price": round(float(entry.get("list_price", 0)), 2),
-                "disc": round(float(entry.get("disc", 0)), 2),
-                "tax_pct": round(float(entry.get("tax_pct", 0)), 2),
-                "taxable": round(float(entry.get("taxable", 0)), 2),
-                "tax": round(float(entry.get("tax", 0)), 2),
-                "amount": round(float(entry.get("amount", 0)), 2),
-            })
-        except (TypeError, ValueError):
+        desc = str(entry.get("description", "")).strip()[:200]
+        if not desc:
             continue
+        items.append(
+            {
+                "description": desc,
+                "hsn": str(entry.get("hsn", "")).strip()[:32],
+                "batch": str(entry.get("batch", "")).strip()[:32],
+                "expiry": str(entry.get("expiry", "")).strip()[:32],
+                "qty": entry.get("qty"),
+                "list_price": entry.get("list_price"),
+                "disc": entry.get("disc"),
+                "disc_pct": entry.get("disc_pct"),
+                "tax_pct": entry.get("tax_pct"),
+                "cgst_pct": entry.get("cgst_pct"),
+                "sgst_pct": entry.get("sgst_pct"),
+                "printed_line_amount": entry.get("printed_line_amount"),
+            }
+        )
     return items
 
 
@@ -138,7 +144,7 @@ def validate_claim_payload(body: dict) -> tuple[dict | None, list[dict]]:
 
     validated_invoices: list[dict] = []
     seen_files: set[tuple[str, int]] = set()
-    running_total = 0.0
+    running_total = Decimal("0.00")
 
     for idx, item in enumerate(raw_invoices, start=1):
         prefix = f"invoices[{idx - 1}]"
@@ -165,18 +171,66 @@ def validate_claim_payload(body: dict) -> tuple[dict | None, list[dict]]:
             )
             continue
 
-        # Amount validation
-        try:
-            raw_amt = float(item.get("amount", 0))
-        except (ValueError, TypeError):
-            add_error(f"{prefix}.amount", f"Amount for '{file_name}' must be a valid number.")
-            continue
+        # Recompute line items and invoice total deterministically server-side.
+        raw_items = _sanitize_raw_items(item.get("items"))
+        printed_total_dec = to_decimal(item.get("printed_grand_total"))
+        printed_total = float(round_money(printed_total_dec)) if printed_total_dec is not None else None
+        invoice_number = str(item.get("invoice_number") or "").strip()[:100] or None
+        invoice_date = str(item.get("invoice_date") or "").strip()[:64] or None
+        vendor_name = str(item.get("vendor_name") or "").strip()[:200] or None
 
-        if not math.isfinite(raw_amt):
-            add_error(f"{prefix}.amount", f"Amount for '{file_name}' must be finite.")
-            continue
+        if raw_items:
+            calc = calculate_invoice(
+                {
+                    "invoice_number": invoice_number,
+                    "invoice_date": invoice_date,
+                    "vendor_name": vendor_name,
+                    "printed_grand_total": printed_total,
+                    "items": raw_items,
+                }
+            )
+            calc_items = calc["items"]
+            if calc["calculation_source"] == "line_items":
+                amount_dec = round_money(Decimal(str(calc["amount"])))
+                calculation_source = "line_items"
+                discrepancy = calc["discrepancy"]
+            else:
+                # Items existed but lacked qty/list_price; fall back to validated amount.
+                try:
+                    raw_amt = float(item.get("amount", 0))
+                except (ValueError, TypeError):
+                    add_error(f"{prefix}.amount", f"Amount for '{file_name}' must be a valid number.")
+                    continue
+                if not math.isfinite(raw_amt):
+                    add_error(f"{prefix}.amount", f"Amount for '{file_name}' must be finite.")
+                    continue
+                amount_dec = round_money(Decimal(str(raw_amt)))
+                calculation_source = str(item.get("calculation_source") or "printed_total")[:32]
+                discrepancy = (
+                    float(round_money(amount_dec - Decimal(str(printed_total))))
+                    if printed_total is not None
+                    else None
+                )
+        else:
+            calc_items = []
+            try:
+                raw_amt = float(item.get("amount", 0))
+            except (ValueError, TypeError):
+                add_error(f"{prefix}.amount", f"Amount for '{file_name}' must be a valid number.")
+                continue
+            if not math.isfinite(raw_amt):
+                add_error(f"{prefix}.amount", f"Amount for '{file_name}' must be finite.")
+                continue
+            amount_dec = round_money(Decimal(str(raw_amt)))
+            req_calc_source = str(item.get("calculation_source") or "").strip()
+            calculation_source = req_calc_source if req_calc_source in ("printed_total", "manual") else "manual"
+            discrepancy = (
+                float(round_money(amount_dec - Decimal(str(printed_total))))
+                if printed_total is not None
+                else None
+            )
 
-        amount = round(raw_amt, 2)
+        amount = float(amount_dec)
         if amount <= 0:
             add_error(f"{prefix}.amount", f"Amount for '{file_name}' must be greater than 0.")
             continue
@@ -229,7 +283,7 @@ def validate_claim_payload(body: dict) -> tuple[dict | None, list[dict]]:
             continue
         seen_files.add(dup_key)
 
-        running_total = round(running_total + amount, 2)
+        running_total = round_money(running_total + amount_dec)
         validated_invoices.append(
             {
                 "sort_order": idx,
@@ -238,12 +292,18 @@ def validate_claim_payload(body: dict) -> tuple[dict | None, list[dict]]:
                 "file_size": file_size,
                 "file_bytes": file_bytes,
                 "amount": amount,
-                "cumulative_sum": running_total,
-                "items": _sanitize_items(item.get("items")),
+                "cumulative_sum": float(running_total),
+                "items": calc_items,
+                "calculation_source": calculation_source,
+                "printed_grand_total": printed_total,
+                "discrepancy": discrepancy,
+                "invoice_number": invoice_number,
+                "invoice_date": invoice_date,
+                "vendor_name": vendor_name,
             }
         )
 
-    if not errors and running_total <= 0:
+    if not errors and running_total <= Decimal("0.00"):
         add_error("total_amount", "Total cumulative sum must be greater than 0.")
 
     if errors:
@@ -256,7 +316,7 @@ def validate_claim_payload(body: dict) -> tuple[dict | None, list[dict]]:
             "period_from": period_from_raw,
             "period_to": period_to_raw,
             "invoice_count": len(validated_invoices),
-            "total_amount": running_total,
+            "total_amount": float(running_total),
             "invoices": validated_invoices,
         },
         [],

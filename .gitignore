@@ -3,6 +3,9 @@ __pycache__/
 *.py[cod]
 backend/claims.db
 backend/uploads/
+.env
+.env.*
+!.env.example
 
 # Node / Vite
 frontend/node_modules/

@@ -50,3 +50,13 @@ class PayloadTooLargeError(AppError):
 class DatabaseError(AppError):
     def __init__(self, message: str = "A database error occurred.") -> None:
         super().__init__(message, HTTPStatus.INTERNAL_SERVER_ERROR, "DATABASE_ERROR")
+
+
+class ConfigurationError(AppError):
+    def __init__(self, message: str, code: str = "GEMINI_NOT_CONFIGURED") -> None:
+        super().__init__(message, HTTPStatus.SERVICE_UNAVAILABLE, code)
+
+
+class ExternalServiceError(AppError):
+    def __init__(self, message: str, code: str = "GEMINI_API_ERROR") -> None:
+        super().__init__(message, HTTPStatus.BAD_GATEWAY, code)
