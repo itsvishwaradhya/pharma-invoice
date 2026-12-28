@@ -327,6 +327,7 @@
                     </tr>
                   </thead>
                   <tbody id="aggItemsBody"></tbody>
+                  <tfoot id="aggItemsFoot" class="border-t-2 bg-muted/40 font-semibold"></tfoot>
                 </table>
               </div>
               <button type="button" id="aggLoadMoreBtn" class="ui-btn ui-btn-outline ui-btn-sm mt-2" hidden>Load
@@ -347,6 +348,7 @@
                     </tr>
                   </thead>
                   <tbody id="aggSlabBody"></tbody>
+                  <tfoot id="aggSlabFoot" class="border-t-2 bg-muted/40 font-semibold"></tfoot>
                 </table>
               </div>
             </div>
@@ -705,25 +707,50 @@
 
       function updateTotals() {
         let run = 0;
-        const terms = [];
         const totalAll = state.invoices.reduce((s, i) => s + (i.amount || 0), 0);
-        state.invoices.forEach((inv, idx) => {
-          const prev = run;
-          run = Math.round((run + (inv.amount || 0)) * 100) / 100;
-          terms.push(fmt(inv.amount || 0));
+        const totalItems = state.invoices.reduce((s, i) => s + (Array.isArray(i.items) ? i.items.length : 0), 0);
+        state.invoices.forEach((inv) => {
+          const ownAmt = inv.amount || 0;
+          run = Math.round((run + ownAmt) * 100) / 100;
           const cell = document.querySelector(`[data-cum="${inv.id}"]`);
           if (cell) {
             cell.querySelector(".cum-val").textContent = fmt2(run);
           }
           const bar = document.querySelector(`[data-step="${inv.id}"]`);
           if (bar) {
-            bar.querySelector(".step-sum").textContent = fmt2(run);
-            bar.querySelector(".bar-fill").style.width = `${totalAll > 0 ? Math.min(100, (run / totalAll) * 100) : 0}%`;
+            const sumEl = bar.querySelector(".step-sum");
+            if (inv.status === "extracting") {
+              sumEl.textContent = "…";
+              sumEl.className = "step-sum font-medium text-muted-foreground";
+            } else if (inv.status === "error") {
+              sumEl.textContent = "Failed";
+              sumEl.className = "step-sum font-semibold text-destructive";
+            } else {
+              sumEl.textContent = fmt2(ownAmt);
+              sumEl.className = "step-sum font-semibold";
+            }
+            const sharePct = totalAll > 0 ? Math.min(100, (ownAmt / totalAll) * 100) : 0;
+            bar.querySelector(".bar-fill").style.width = `${sharePct}%`;
+            const metaLeft = bar.querySelector(".step-items");
+            if (metaLeft) {
+              const n = Array.isArray(inv.items) ? inv.items.length : 0;
+              metaLeft.textContent = inv.status === "extracting"
+                ? "Extracting…"
+                : inv.status === "error"
+                ? "Error"
+                : `${n} ${n === 1 ? "item" : "items"}`;
+            }
+            const metaRight = bar.querySelector(".step-run");
+            if (metaRight) metaRight.textContent = `Running: ${fmt2(run)}`;
           }
         });
         $("hdrTotal").textContent = fmt2(run);
         $("sideTotal").textContent = fmt2(run);
         $("footerTotal").textContent = fmt2(run);
+        const count = state.invoices.length;
+        $("sideMeta").textContent = totalItems > 0
+          ? `${count} ${count === 1 ? "invoice" : "invoices"} · ${totalItems} ${totalItems === 1 ? "item" : "items"}`
+          : `${count} ${count === 1 ? "invoice" : "invoices"}`;
       }
 
       function renderAggregates() {
@@ -742,6 +769,28 @@
           bySlab.set(it.tax_pct, s);
         });
         const sortedItems = [...byItem.entries()].sort((x, y) => y[1].amount - x[1].amount);
+        const aggTotals = sortedItems.reduce((acc, [desc, a]) => {
+          const hasCustom = Object.prototype.hasOwnProperty.call(state.itemPrices, desc);
+          const p = hasCustom ? state.itemPrices[desc] : a.defaultPrice;
+          acc.qty += a.qty;
+          acc.taxable += a.taxable;
+          acc.tax += a.tax;
+          acc.invoiceAmt += a.amount;
+          acc.mrpAmt += (Number.isFinite(p) ? p : 0) * a.qty;
+          return acc;
+        }, { qty: 0, taxable: 0, tax: 0, invoiceAmt: 0, mrpAmt: 0 });
+
+        const updateAggMrpTotal = () => {
+          const footMrp = $("aggFootMrpAmt");
+          if (!footMrp) return;
+          const totalMrp = sortedItems.reduce((sum, [desc, a]) => {
+            const hasCustom = Object.prototype.hasOwnProperty.call(state.itemPrices, desc);
+            const p = hasCustom ? state.itemPrices[desc] : a.defaultPrice;
+            return sum + (Number.isFinite(p) ? p : 0) * a.qty;
+          }, 0);
+          footMrp.textContent = fmt2(totalMrp);
+        };
+
         const aggBody = $("aggItemsBody");
         aggBody.innerHTML = "";
         sortedItems.slice(0, state.aggLimit).forEach(([desc, a]) => {
@@ -754,7 +803,7 @@
           tr.innerHTML = `
             <td class="ui-td">${esc(desc)}</td>
             <td class="ui-td text-right tabular-nums">${a.files.size}</td>
-            <td class="ui-td text-right tabular-nums">${esc(a.qty)}</td>
+            <td class="ui-td text-right tabular-nums">${esc(Math.round(a.qty * 100) / 100)}</td>
             <td class="ui-td text-right tabular-nums">${fmt2(a.taxable)}</td>
             <td class="ui-td text-right tabular-nums">${fmt2(a.tax)}</td>
             <td class="ui-td text-right tabular-nums font-medium">${fmt2(a.amount)}</td>
@@ -768,17 +817,49 @@
             const nextPrice = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
             state.itemPrices[desc] = nextPrice;
             calcCell.textContent = fmt2(nextPrice * a.qty);
+            updateAggMrpTotal();
           });
           aggBody.appendChild(tr);
         });
+        $("aggItemsFoot").innerHTML = sortedItems.length
+          ? `<tr>
+              <td class="ui-td">Total (${sortedItems.length} unique)</td>
+              <td class="ui-td text-right tabular-nums">${state.invoices.filter((i) => (i.items || []).length).length}</td>
+              <td class="ui-td text-right tabular-nums">${esc(Math.round(aggTotals.qty * 100) / 100)}</td>
+              <td class="ui-td text-right tabular-nums">${fmt2(aggTotals.taxable)}</td>
+              <td class="ui-td text-right tabular-nums">${fmt2(aggTotals.tax)}</td>
+              <td class="ui-td text-right tabular-nums">${fmt2(aggTotals.invoiceAmt)}</td>
+              <td class="ui-td text-right text-muted-foreground">—</td>
+              <td id="aggFootMrpAmt" class="ui-td text-right tabular-nums">${fmt2(aggTotals.mrpAmt)}</td>
+            </tr>`
+          : "";
+
         const aggBtn = $("aggLoadMoreBtn");
         const remaining = sortedItems.length - Math.min(state.aggLimit, sortedItems.length);
         aggBtn.hidden = remaining <= 0;
         aggBtn.textContent = `Load More (${remaining} remaining)`;
-        $("aggSlabBody").innerHTML = [...bySlab.entries()]
-          .sort((x, y) => Number(x[0]) - Number(y[0]))
-          .map(([pct, a]) => `<tr><td class="ui-td text-right tabular-nums">${esc(pct)}%</td><td class="ui-td text-right tabular-nums">${a.count}</td><td class="ui-td text-right tabular-nums">${esc(a.qty)}</td><td class="ui-td text-right tabular-nums">${fmt2(a.taxable)}</td><td class="ui-td text-right tabular-nums">${fmt2(a.tax)}</td><td class="ui-td text-right tabular-nums font-medium">${fmt2(a.amount)}</td></tr>`)
+
+        const sortedSlabs = [...bySlab.entries()].sort((x, y) => Number(x[0]) - Number(y[0]));
+        $("aggSlabBody").innerHTML = sortedSlabs
+          .map(([pct, a]) => `<tr><td class="ui-td text-right tabular-nums">${esc(pct)}%</td><td class="ui-td text-right tabular-nums">${a.count}</td><td class="ui-td text-right tabular-nums">${esc(Math.round(a.qty * 100) / 100)}</td><td class="ui-td text-right tabular-nums">${fmt2(a.taxable)}</td><td class="ui-td text-right tabular-nums">${fmt2(a.tax)}</td><td class="ui-td text-right tabular-nums font-medium">${fmt2(a.amount)}</td></tr>`)
           .join("");
+        const slabTotals = sortedSlabs.reduce((acc, [, a]) => ({
+          count: acc.count + a.count,
+          qty: acc.qty + a.qty,
+          taxable: acc.taxable + a.taxable,
+          tax: acc.tax + a.tax,
+          amount: acc.amount + a.amount,
+        }), { count: 0, qty: 0, taxable: 0, tax: 0, amount: 0 });
+        $("aggSlabFoot").innerHTML = sortedSlabs.length
+          ? `<tr>
+              <td class="ui-td text-right">Total</td>
+              <td class="ui-td text-right tabular-nums">${slabTotals.count}</td>
+              <td class="ui-td text-right tabular-nums">${esc(Math.round(slabTotals.qty * 100) / 100)}</td>
+              <td class="ui-td text-right tabular-nums">${fmt2(slabTotals.taxable)}</td>
+              <td class="ui-td text-right tabular-nums">${fmt2(slabTotals.tax)}</td>
+              <td class="ui-td text-right tabular-nums">${fmt2(slabTotals.amount)}</td>
+            </tr>`
+          : "";
       }
 
       function applySubtab() {
@@ -810,16 +891,42 @@
         state.invoices.forEach((inv, idx) => {
           const tr = document.createElement("tr");
           tr.className = "transition-colors hover:bg-muted/40";
+          const amountHtml = inv.status === "extracting"
+            ? `<span class="text-xs text-muted-foreground">Extracting…</span>`
+            : inv.status === "error"
+            ? `<span class="text-xs font-medium text-destructive" title="${esc(inv.errorMsg || "Extraction failed")}">Failed</span>`
+            : fmt2(inv.amount);
+          const itemCount = Array.isArray(inv.items) ? inv.items.length : 0;
+          const incompleteCount = inv.incompleteItemCount || 0;
+          const fileSub = inv.status === "extracting"
+            ? `<span class="block text-[11px] text-muted-foreground">Extracting items…</span>`
+            : inv.status === "error"
+            ? `<span class="block text-[11px] text-destructive">${esc(inv.errorMsg || "Extraction failed")}</span>`
+            : incompleteCount > 0
+            ? `<span class="block text-[11px] text-amber-700 font-medium">${itemCount} items · ${incompleteCount} missing qty/price</span>`
+            : itemCount > 0
+            ? `<span class="block text-[11px] text-muted-foreground">${itemCount} ${itemCount === 1 ? "item" : "items"}</span>`
+            : "";
           tr.innerHTML = `
             <td class="ui-td tabular-nums text-muted-foreground">${idx + 1}</td>
-            <td class="ui-td"><div class="flex items-center gap-2"><span class="ui-badge border-transparent bg-secondary text-secondary-foreground uppercase">${inv.ext.slice(0, 4)}</span><span class="file-title truncate font-medium max-w-[200px]"></span></div></td>
-            <td class="ui-td text-right tabular-nums font-medium">${fmt2(inv.amount)}</td>
+            <td class="ui-td"><div class="flex items-center gap-2"><span class="ui-badge border-transparent bg-secondary text-secondary-foreground uppercase">${inv.ext.slice(0, 4)}</span><div class="min-w-0"><span class="file-title block truncate font-medium max-w-[200px]"></span>${fileSub}</div></div></td>
+            <td class="ui-td text-right tabular-nums font-medium">${amountHtml}</td>
             <td class="ui-td text-right tabular-nums" data-cum="${inv.id}"><span class="cum-val font-semibold">0.00</span></td>
             <td class="ui-td text-right whitespace-nowrap"></td>
           `;
           tr.querySelector(".file-title").textContent = inv.name;
 
           const actionsTd = tr.lastElementChild;
+          if ((inv.status === "error" || (inv.incompleteItemCount || 0) > 0) && inv.file) {
+            const retryBtn = document.createElement("button");
+            retryBtn.type = "button";
+            retryBtn.className = inv.status === "error"
+              ? "ui-btn ui-btn-outline ui-btn-sm mr-1 border-destructive/40 text-destructive hover:bg-destructive/10"
+              : "ui-btn ui-btn-outline ui-btn-sm mr-1 border-amber-500/50 text-amber-700 hover:bg-amber-50";
+            retryBtn.textContent = "Retry";
+            retryBtn.onclick = () => retryItem(inv);
+            actionsTd.appendChild(retryBtn);
+          }
           const toggle = document.createElement("button");
           toggle.type = "button";
           toggle.className = "ui-btn ui-btn-outline ui-btn-sm mr-1";
@@ -887,7 +994,19 @@
           const st = document.createElement("div");
           st.className = "rounded-md border bg-card p-2 text-xs";
           st.dataset.step = String(inv.id);
-          st.innerHTML = `<div class="flex justify-between gap-2 tabular-nums"><span class="step-name truncate text-muted-foreground"></span><span class="step-sum font-semibold">0.00</span></div><div class="mt-1.5 h-1 overflow-hidden rounded-full bg-secondary"><div class="bar-fill h-full bg-primary transition-all" style="width:0%"></div></div>`;
+          st.innerHTML = `
+            <div class="flex justify-between gap-2 tabular-nums">
+              <span class="step-name truncate font-medium"></span>
+              <span class="step-sum font-semibold shrink-0">0.00</span>
+            </div>
+            <div class="mt-1.5 h-1 overflow-hidden rounded-full bg-secondary">
+              <div class="bar-fill h-full bg-primary transition-all" style="width:0%"></div>
+            </div>
+            <div class="mt-1 flex justify-between gap-2 text-[11px] text-muted-foreground tabular-nums">
+              <span class="step-items">0 items</span>
+              <span class="step-run">Running: 0.00</span>
+            </div>
+          `;
           st.querySelector(".step-name").textContent = `#${idx + 1} ${inv.name}`;
           steps.appendChild(st);
         });
@@ -908,8 +1027,48 @@
             body: JSON.stringify({ file_name: file.name, content_base64 }),
           });
         } catch (err) {
-          showErrorBanner(err.message, err.errors);
-          return { amount: 0, source: "error" };
+          return { amount: 0, source: "error", error: err.message || "Extraction failed" };
+        }
+      }
+
+      async function extractOneItem(item) {
+        item.status = "extracting";
+        item.errorMsg = "";
+        item.incompleteItemCount = 0;
+        render();
+        const parsed = await parseAmountFromContent(item.file);
+        if (parsed.source === "error") {
+          item.status = "error";
+          item.errorMsg = parsed.error || "Extraction failed";
+          return { ok: false, name: item.name, message: item.errorMsg };
+        }
+        item.status = "done";
+        item.incompleteItemCount = parsed.incomplete_item_count || 0;
+        item.printed_grand_total = parsed.printed_grand_total ?? null;
+        item.calculation_source = parsed.calculation_source || "none";
+        item.invoice_number = parsed.invoice_number || null;
+        item.invoice_date = parsed.invoice_date || null;
+        item.vendor_name = parsed.vendor_name || null;
+        if (parsed.amount > 0) item.amount = parsed.amount;
+        if (Array.isArray(parsed.items)) item.items = parsed.items;
+        if (item.incompleteItemCount > 0) {
+          return {
+            ok: false,
+            name: item.name,
+            message: `${item.incompleteItemCount} item(s) missing qty/list_price — click Retry`,
+          };
+        }
+        return { ok: true, amount: item.amount };
+      }
+
+      async function retryItem(item) {
+        const res = await extractOneItem(item);
+        render();
+        if (res.ok) {
+          clearErrorBanner();
+          toast(`Extracted ${fmt2(item.amount)} from ${item.name}.`, "success");
+        } else {
+          showErrorBanner("Extraction failed", [{ message: `${item.name}: ${res.message}` }]);
         }
       }
 
@@ -923,30 +1082,34 @@
           if (f.size > MAX_SIZE) return toast(`Too large (>10MB): ${f.name}`, "error");
           const dup = [...state.invoices, ...toAdd].some((i) => i.name.toLowerCase() === f.name.toLowerCase() && i.size === f.size);
           if (dup) return toast(`Duplicate skipped: ${f.name}`, "error");
-          toAdd.push({ id: state.nextId++, name: f.name, size: f.size, ext, amount: 0, items: [], file: f });
+          toAdd.push({ id: state.nextId++, name: f.name, size: f.size, ext, amount: 0, items: [], status: "extracting", errorMsg: "", file: f });
         });
         if (!toAdd.length) return;
 
         state.invoices.push(...toAdd);
+        clearErrorBanner();
         render();
 
         let extractedCount = 0;
-        await Promise.all(
-          toAdd.map(async (item) => {
-            const parsed = await parseAmountFromContent(item.file);
-            if (parsed.amount > 0) {
-              item.amount = parsed.amount;
-              extractedCount++;
-            }
-            if (Array.isArray(parsed.items)) item.items = parsed.items;
-          })
-        );
-        render();
+        const failures = [];
+        // Extract sequentially to avoid bursting Gemini rate/concurrency limits.
+        for (const item of toAdd) {
+          const res = await extractOneItem(item);
+          if (res.ok && item.amount > 0) extractedCount++;
+          if (!res.ok) failures.push({ message: `${res.name}: ${res.message}` });
+          render();
+        }
 
+        if (failures.length) {
+          showErrorBanner(
+            `Extraction failed for ${failures.length} of ${toAdd.length} file(s). Click Retry on failed rows.`,
+            failures
+          );
+        }
         if (extractedCount > 0) {
           toast(`Extracted amount from ${extractedCount}/${toAdd.length} file(s).`, "success");
-        } else {
-          toast(`Added ${toAdd.length} file(s). Enter amounts manually.`);
+        } else if (!failures.length) {
+          toast(`Added ${toAdd.length} file(s). No amounts found.`);
         }
       }
 
@@ -1052,8 +1215,18 @@
       };
 
       $("submitBtn").onclick = async () => {
-        if (!validate()) return toast("Please fix required fields.", "error");
+        if (!validate()) {
+          const msg = $("hospitalErr").textContent || $("periodErr").textContent || "Please fix required fields.";
+          const target = $("hospitalErr").textContent ? $("hospitalTrigger") : $("periodFromTrigger");
+          target.scrollIntoView({ behavior: "smooth", block: "center" });
+          target.focus();
+          return toast(msg, "error");
+        }
         if (!state.invoices.length) return toast("Add at least one invoice.", "error");
+        const incompleteRow = state.invoices.find((i) => (i.incompleteItemCount || 0) > 0);
+        if (incompleteRow) return toast(`'${incompleteRow.name}' has missing qty/price. Click Retry first.`, "error");
+        const failedRow = state.invoices.find((i) => i.status === "error");
+        if (failedRow) return toast(`'${failedRow.name}' failed extraction. Click Retry first.`, "error");
         const invalidRow = state.invoices.find((i) => validateRowAmount(i.amount));
         if (invalidRow) return toast(`Fix amount for ${invalidRow.name}: ${validateRowAmount(invalidRow.amount)}`, "error");
         const total = state.invoices.reduce((s, i) => s + (i.amount || 0), 0);
@@ -1077,7 +1250,15 @@
         btn.textContent = "Saving...";
         try {
           const invoices = await Promise.all(state.invoices.map(async (i) => ({
-            name: i.name, size: i.size || 0, amount: i.amount || 0, items: i.items || [],
+            name: i.name,
+            size: i.size || 0,
+            amount: i.amount || 0,
+            items: i.items || [],
+            printed_grand_total: i.printed_grand_total ?? null,
+            calculation_source: i.calculation_source || "line_items",
+            invoice_number: i.invoice_number || null,
+            invoice_date: i.invoice_date || null,
+            vendor_name: i.vendor_name || null,
             content_base64: i.file ? await toB64(i.file) : null,
           })));
           const data = await apiFetch("/api/claims", {

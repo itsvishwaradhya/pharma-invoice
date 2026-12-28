@@ -298,6 +298,14 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
         extracted = extract_invoice_with_gemini(ext, file_bytes)
         # Step 2: Deterministic Python function performs ALL calculations.
         calculated = calculate_invoice(extracted)
+        # Retry once if itemized extraction dropped qty/list_price instead of guessing.
+        if calculated.get("incomplete_item_count", 0) > 0:
+            retry_extracted = extract_invoice_with_gemini(ext, file_bytes)
+            retry_calculated = calculate_invoice(retry_extracted)
+            if retry_calculated.get("incomplete_item_count", 0) < calculated.get(
+                "incomplete_item_count", 0
+            ):
+                calculated = retry_calculated
         self.send_json({"file_name": filename, **calculated})
 
     def handle_calculate(self) -> None:

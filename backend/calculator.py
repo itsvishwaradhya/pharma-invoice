@@ -104,8 +104,8 @@ def calculate_line_item(raw_item: dict[str, Any]) -> dict[str, Any]:
         "hsn": str(raw_item.get("hsn") or "").strip()[:32],
         "batch": str(raw_item.get("batch") or "").strip()[:32],
         "expiry": str(raw_item.get("expiry") or "").strip()[:32],
-        "qty": _format_num(qty) if qty is not None else 0.0,
-        "list_price": _format_num(round_money(list_price)) if list_price is not None else 0.0,
+        "qty": _format_num(qty) if qty is not None else None,
+        "list_price": _format_num(round_money(list_price)) if list_price is not None else None,
         "disc": _format_num(round_money(effective_disc)),
         "disc_pct": _format_num(disc_pct) if disc_pct is not None else None,
         "tax_pct": _format_num(tax_pct),
@@ -164,12 +164,15 @@ def calculate_invoice(extracted: dict[str, Any]) -> dict[str, Any]:
     total_tax = ZERO
     calculated_total = ZERO
     calculable_count = 0
+    incomplete_item_count = 0
 
     for item in calculated_items:
         total_taxable += to_decimal(item["taxable"]) or ZERO
         total_tax += to_decimal(item["tax"]) or ZERO
         calculated_total += to_decimal(item["amount"]) or ZERO
-        if not item["missing_fields"]:
+        if item["missing_fields"]:
+            incomplete_item_count += 1
+        else:
             calculable_count += 1
 
     total_taxable = round_money(total_taxable)
@@ -181,11 +184,23 @@ def calculate_invoice(extracted: dict[str, Any]) -> dict[str, Any]:
         round_money(printed_grand_total) if printed_grand_total is not None else None
     )
 
+    # Never silently fall back to printed_total when line items exist with missing fields.
     if calculable_count > 0:
         final_amount = calculated_total
         calculation_source = "line_items"
         source = "gemini_extracted+function_calculated"
-        matched = f"Calculated from {calculable_count} item(s)"
+        if incomplete_item_count > 0:
+            matched = (
+                f"Calculated from {calculable_count} item(s); "
+                f"{incomplete_item_count} item(s) missing qty/list_price"
+            )
+        else:
+            matched = f"Calculated from {calculable_count} item(s)"
+    elif incomplete_item_count > 0:
+        final_amount = Decimal("0.00")
+        calculation_source = "none"
+        source = "incomplete_line_items"
+        matched = f"{incomplete_item_count} item(s) missing qty/list_price"
     elif printed_total_r2 is not None and printed_total_r2 > ZERO:
         final_amount = printed_total_r2
         calculation_source = "printed_total"
@@ -218,6 +233,7 @@ def calculate_invoice(extracted: dict[str, Any]) -> dict[str, Any]:
         "calculated_total": float(calculated_total),
         "discrepancy": discrepancy,
         "matches_printed": matches_printed,
+        "incomplete_item_count": incomplete_item_count,
         "items": calculated_items,
         "tax_breakdown": calculate_tax_breakdown(calculated_items),
     }

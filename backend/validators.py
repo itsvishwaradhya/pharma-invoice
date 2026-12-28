@@ -190,12 +190,18 @@ def validate_claim_payload(body: dict) -> tuple[dict | None, list[dict]]:
                 }
             )
             calc_items = calc["items"]
-            if calc["calculation_source"] == "line_items":
+            if calc["calculation_source"] == "line_items" and calc["amount"] > 0:
                 amount_dec = round_money(Decimal(str(calc["amount"])))
                 calculation_source = "line_items"
                 discrepancy = calc["discrepancy"]
+            elif calc.get("incomplete_item_count", 0) > 0:
+                add_error(
+                    f"{prefix}.items",
+                    f"'{file_name}' has {calc['incomplete_item_count']} item(s) missing qty or list price. Please retry extraction.",
+                )
+                continue
             else:
-                # Items existed but lacked qty/list_price; fall back to validated amount.
+                # Items existed without calculable values; fall back to validated amount.
                 try:
                     raw_amt = float(item.get("amount", 0))
                 except (ValueError, TypeError):

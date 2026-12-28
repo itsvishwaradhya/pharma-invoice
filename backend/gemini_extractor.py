@@ -8,9 +8,15 @@ Strict separation of concerns:
 
 import base64
 import json
+import time
 import urllib.error
 import urllib.request
 from typing import Any
+
+RETRYABLE_HTTP_STATUSES = {429, 500, 502, 503, 504}
+MAX_RETRIES = 3
+RETRY_BASE_DELAY_SECONDS = 1.5
+MAX_RETRY_AFTER_SECONDS = 15.0
 
 from config import (
     GEMINI_API_BASE_URL,
@@ -36,11 +42,14 @@ EXTRACTION_PROMPT = (
     "Extract the invoice metadata and every line item row from this document exactly as printed. "
     "Rules:\n"
     "1. Copy numeric fields as plain numbers (without currency symbols or thousands separators).\n"
-    "2. For each line item, extract: description, hsn, batch, expiry, qty, list_price "
-    "(unit price/rate before discount and tax), disc (flat discount amount per unit in currency), "
+    "2. For each line item, ALWAYS include every key: description, hsn, batch, expiry, "
+    "qty (from Qty / Quantity / Units / Nos / Pcs column), list_price "
+    "(from List Price / Unit Price / Rate / Price / PTR column, before discount and tax), "
+    "disc (flat discount amount per unit in currency), "
     "disc_pct (discount percentage if printed as a %), tax_pct (combined GST/tax % if printed as one column), "
     "cgst_pct and sgst_pct (only if printed as separate % columns — do NOT add them yourself), "
-    "and printed_line_amount (only the printed row amount verbatim, for audit comparison).\n"
+    "and printed_line_amount (only the printed row amount verbatim, for audit comparison). "
+    "Never omit qty or list_price when printed on the row; return null ONLY if truly absent or illegible.\n"
     "3. Extract printed_grand_total verbatim ONLY if explicitly printed on the invoice; "
     "never sum line items to produce it.\n"
     "4. Do NOT include blank filler rows, subtotal rows, or total rows inside items.\n"
@@ -72,7 +81,7 @@ RESPONSE_SCHEMA: dict[str, Any] = {
                     "sgst_pct": {"type": "NUMBER", "nullable": True},
                     "printed_line_amount": {"type": "NUMBER", "nullable": True},
                 },
-                "required": ["description"],
+                "required": ["description", "qty", "list_price"],
             },
         },
     },
@@ -182,6 +191,59 @@ def normalize_extracted_payload(raw: dict[str, Any]) -> dict[str, Any]:
     }
 
 
+def _parse_retry_after(headers: Any, default_delay: float) -> float:
+    """Honor numeric Retry-After header within safe bounds."""
+    if not headers:
+        return default_delay
+    raw = headers.get("Retry-After")
+    if raw is None:
+        return default_delay
+    try:
+        delay = float(str(raw).strip())
+    except ValueError:
+        return default_delay
+    return max(0.0, min(delay, MAX_RETRY_AFTER_SECONDS))
+
+
+def _post_gemini_with_retry(req: urllib.request.Request) -> str:
+    """Execute Gemini request with exponential backoff on transient failures."""
+    last_error: ExternalServiceError | None = None
+    for attempt in range(MAX_RETRIES + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=GEMINI_TIMEOUT_SECONDS) as resp:
+                return resp.read().decode("utf-8", errors="replace")
+        except urllib.error.HTTPError as exc:
+            detail = ""
+            try:
+                err_json = json.loads(exc.read().decode("utf-8", errors="replace"))
+                detail = (err_json.get("error") or {}).get("message", "")
+            except Exception:
+                detail = ""
+            msg = f"Gemini API returned HTTP {exc.code}."
+            if detail:
+                msg = f"{msg} {detail[:240]}"
+            last_error = ExternalServiceError(msg)
+
+            if exc.code not in RETRYABLE_HTTP_STATUSES or attempt == MAX_RETRIES:
+                raise last_error
+            delay = _parse_retry_after(exc.headers, RETRY_BASE_DELAY_SECONDS * (2**attempt))
+            time.sleep(delay)
+        except urllib.error.URLError as exc:
+            last_error = ExternalServiceError(f"Could not reach Gemini API: {exc.reason}")
+            if attempt == MAX_RETRIES:
+                raise last_error
+            time.sleep(RETRY_BASE_DELAY_SECONDS * (2**attempt))
+        except TimeoutError:
+            last_error = ExternalServiceError(
+                f"Gemini API request timed out after {GEMINI_TIMEOUT_SECONDS}s."
+            )
+            if attempt == MAX_RETRIES:
+                raise last_error
+            time.sleep(RETRY_BASE_DELAY_SECONDS * (2**attempt))
+
+    raise last_error or ExternalServiceError("Gemini API request failed.")
+
+
 def extract_invoice_with_gemini(ext: str, file_bytes: bytes) -> dict[str, Any]:
     """Send invoice bytes to Gemini API and return raw extracted fields (no calculations)."""
     api_key = get_gemini_api_key()
@@ -214,26 +276,7 @@ def extract_invoice_with_gemini(ext: str, file_bytes: bytes) -> dict[str, Any]:
         method="POST",
     )
 
-    try:
-        with urllib.request.urlopen(req, timeout=GEMINI_TIMEOUT_SECONDS) as resp:
-            raw_body = resp.read().decode("utf-8", errors="replace")
-    except urllib.error.HTTPError as exc:
-        detail = ""
-        try:
-            err_json = json.loads(exc.read().decode("utf-8", errors="replace"))
-            detail = (err_json.get("error") or {}).get("message", "")
-        except Exception:
-            detail = ""
-        msg = f"Gemini API returned HTTP {exc.code}."
-        if detail:
-            msg = f"{msg} {detail[:240]}"
-        raise ExternalServiceError(msg)
-    except urllib.error.URLError as exc:
-        raise ExternalServiceError(f"Could not reach Gemini API: {exc.reason}")
-    except TimeoutError:
-        raise ExternalServiceError(
-            f"Gemini API request timed out after {GEMINI_TIMEOUT_SECONDS}s."
-        )
+    raw_body = _post_gemini_with_retry(req)
 
     try:
         api_response = json.loads(raw_body)

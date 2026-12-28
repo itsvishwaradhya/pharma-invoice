@@ -162,11 +162,38 @@ class TestCalculatorAgainstSampleCSV(unittest.TestCase):
 
     def test_missing_qty_or_price_flagged_not_guessed(self):
         result = calculator.calculate_invoice(
-            {"items": [{"description": "Incomplete Item", "qty": 3, "list_price": None}]}
+            {
+                "printed_grand_total": 999.0,  # must NOT silently override incomplete line items
+                "items": [{"description": "Incomplete Item", "qty": 3, "list_price": None}],
+            }
         )
         self.assertEqual(result["items"][0]["missing_fields"], ["list_price"])
+        self.assertIsNone(result["items"][0]["list_price"])
         self.assertEqual(result["items"][0]["amount"], 0.0)
+        self.assertEqual(result["amount"], 0.0)
+        self.assertEqual(result["incomplete_item_count"], 1)
+        self.assertEqual(result["source"], "incomplete_line_items")
         self.assertEqual(result["calculation_source"], "none")
+
+        # Round-trip through validate_claim_payload: must stay flagged as incomplete,
+        # NOT silently coerced to qty=0/list_price=0.
+        validated, errors = validators.validate_claim_payload(
+            {
+                "hospital_id": "apollo",
+                "period_from": "2026-12-01",
+                "period_to": "2026-12-10",
+                "invoices": [
+                    {
+                        "name": "incomplete.pdf",
+                        "size": 100,
+                        "amount": 999.0,
+                        "items": result["items"],
+                    }
+                ],
+            }
+        )
+        self.assertIsNone(validated)
+        self.assertTrue(any("missing qty or list price" in e["message"] for e in errors))
 
     def test_decimal_running_totals_no_float_drift(self):
         cum, total = calculator.calculate_running_totals([0.1, 0.2, 0.3])
@@ -259,11 +286,47 @@ class TestGeminiExtractor(unittest.TestCase):
         http_err = urllib.error.HTTPError("https://example.com", 400, "Bad Request", {}, err_body)
         with (
             patch.dict(os.environ, {"GEMINI_API_KEY": "bad-key"}),
-            patch("urllib.request.urlopen", side_effect=http_err),
+            patch("urllib.request.urlopen", side_effect=http_err) as mock_open,
         ):
             with self.assertRaises(ExternalServiceError) as ctx:
                 gemini_extractor.extract_invoice_with_gemini("txt", b"Total: 10")
         self.assertIn("API key invalid", ctx.exception.message)
+        self.assertEqual(mock_open.call_count, 1)  # non-retryable 400 fails immediately
+
+    def test_retries_transient_503_then_succeeds(self):
+        err_body = io.BytesIO(
+            json.dumps({"error": {"message": "high demand"}}).encode("utf-8")
+        )
+        http_503 = urllib.error.HTTPError(
+            "https://example.com", 503, "Service Unavailable", {}, err_body
+        )
+        fake_extracted = {"printed_grand_total": 42.0, "items": []}
+        fake_api_resp = {
+            "candidates": [
+                {"content": {"parts": [{"text": json.dumps(fake_extracted)}]}}
+            ]
+        }
+
+        class FakeResp:
+            def read(self):
+                return json.dumps(fake_api_resp).encode("utf-8")
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+        with (
+            patch.dict(os.environ, {"GEMINI_API_KEY": "fake-key"}),
+            patch("time.sleep") as mock_sleep,
+            patch("urllib.request.urlopen", side_effect=[http_503, FakeResp()]) as mock_open,
+        ):
+            raw = gemini_extractor.extract_invoice_with_gemini("txt", b"Total: 42")
+
+        self.assertEqual(raw["printed_grand_total"], 42.0)
+        self.assertEqual(mock_open.call_count, 2)
+        mock_sleep.assert_called_once()
 
 
 class TestValidatorsServerSideRecalc(unittest.TestCase):
