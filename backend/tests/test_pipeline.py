@@ -244,7 +244,7 @@ class TestCalculatorAgainstSampleCSV(unittest.TestCase):
         validated, errors = validators.validate_claim_payload(payload)
         self.assertEqual(errors, [])
         assert validated is not None
-        # Invoice amount is 5 * 20 * 1.05 = 105.00, but Total Claim Value = Claim Value = 50.00
+        # Invoice amount is 5 * 20 * 1.05 = 105.00, but Total Claim Amount = Claim Value = 50.00
         self.assertEqual(validated["invoices"][0]["amount"], 105.0)
         self.assertEqual(validated["total_amount"], 50.0)
 

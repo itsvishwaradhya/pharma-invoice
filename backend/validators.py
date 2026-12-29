@@ -312,7 +312,7 @@ def validate_claim_payload(body: dict) -> tuple[dict | None, list[dict]]:
     if not errors and running_total <= Decimal("0.00"):
         add_error("total_amount", "Total cumulative sum must be greater than 0.")
 
-    # When item_claim_adjustments is sent, compute Total Claim Value from Claim Value.
+    # When item_claim_adjustments is sent, compute Total Claim Amount from Claim Value.
     total_amount_dec = running_total
     raw_adjustments = body.get("item_claim_adjustments")
     if not errors and isinstance(raw_adjustments, list) and raw_adjustments:

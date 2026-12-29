@@ -148,11 +148,17 @@
     .ui-td:not(:last-child) {
       @apply border-r border-border;
     }
+    #aggItemsBody td {
+      border-top: 1px solid hsl(var(--border));
+    }
+    #aggItemsFoot td {
+      border-top: 2px solid hsl(var(--border));
+    }
   </style>
 </head>
 
 <body class="min-h-screen antialiased">
-  <div class="mx-auto max-w-6xl px-4 py-8 sm:px-6">
+  <div class="mx-auto max-w-7xl px-4 py-8 sm:px-6">
     <!-- Header -->
     <header class="mb-6 flex flex-wrap items-center justify-between gap-4">
       <div class="flex items-center gap-3">
@@ -168,7 +174,7 @@
           Invoices: <strong id="hdrCount">0</strong>
         </span>
         <span class="ui-badge border-primary/15 bg-primary text-primary-foreground tabular-nums">
-          Total Claim Value: <strong id="hdrTotal">0.00</strong>
+          Total Claim Amount: <strong id="hdrTotal">0.00</strong>
         </span>
       </div>
     </header>
@@ -242,31 +248,45 @@
         </div>
       </section>
 
-      <!-- Upload Zone -->
-      <section class="border-b p-6">
-        <div class="mb-3 flex flex-wrap items-start justify-between gap-2">
-          <div>
-            <h2 class="text-sm font-semibold">Upload Invoice</h2>
-            <p class="text-xs text-muted-foreground">PDF, PNG, JPG, CSV, XLSX, TXT</p>
+      <!-- Upload & summary Zone -->
+      <section class="grid border-b lg:grid-cols-[1fr_320px]">
+        <div class="flex flex-col p-6">
+          <div class="mb-3 flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 class="text-sm font-semibold">Upload Invoice</h2>
+              <p class="text-xs text-muted-foreground">PDF, PNG, JPG, CSV, XLSX, TXT</p>
+            </div>
+          </div>
+
+          <div id="dropzone" tabindex="0"
+            class="flex flex-1 cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed border-input bg-muted/40 px-4 py-8 text-center transition-colors hover:border-primary/60 hover:bg-muted/70">
+            <input type="file" id="fileInput" multiple accept=".pdf,.png,.jpg,.jpeg,.csv,.xlsx,.xls,.txt" hidden />
+            <div
+              class="mx-auto mb-2 grid h-10 w-10 place-items-center rounded-full border bg-card text-foreground shadow-sm">
+              <i data-lucide="upload" class="h-4 w-4"></i>
+            </div>
+            <p class="text-sm font-medium">
+              <span class="underline underline-offset-4">Browse</span> or drop files
+            </p>
+            <p class="mt-1 text-xs text-muted-foreground">Max 10 MB each &bull; 50 max</p>
           </div>
         </div>
 
-        <div id="dropzone" tabindex="0"
-          class="cursor-pointer rounded-lg border-2 border-dashed border-input bg-muted/40 px-4 py-7 text-center transition-colors hover:border-primary/60 hover:bg-muted/70">
-          <input type="file" id="fileInput" multiple accept=".pdf,.png,.jpg,.jpeg,.csv,.xlsx,.xls,.txt" hidden />
-          <div
-            class="mx-auto mb-2 grid h-10 w-10 place-items-center rounded-full border bg-card text-foreground shadow-sm">
-            <i data-lucide="upload" class="h-4 w-4"></i>
-          </div>
-          <p class="text-sm font-medium">
-            <span class="underline underline-offset-4">Browse</span> or drop files
-          </p>
-          <p class="mt-1 text-xs text-muted-foreground">Max 10 MB each &bull; 50 max</p>
-        </div>
+        <aside class="flex flex-col border-t bg-muted/30 p-6 lg:border-l lg:border-t-0">
+          <h3 class="text-sm font-semibold">Total Claim Amount</h3>
+          <div id="sideTotal" class="mt-2 text-3xl font-bold tracking-tight tabular-nums">0.00</div>
+          <p id="sideMeta" class="mt-0.5 text-xs text-muted-foreground">0 invoices</p>
+
+          <div id="steps" class="my-4 max-h-48 flex-1 space-y-2 overflow-y-auto pr-1"></div>
+
+          <button type="button" id="submitBtn" class="ui-btn ui-btn-primary w-full">
+            Submit Claim
+          </button>
+        </aside>
       </section>
 
-      <!-- Grid + Cumulative Sum Sidebar -->
-      <div class="grid lg:grid-cols-[1fr_280px]">
+      <!-- Full-width Grid Section -->
+      <div class="w-full">
         <section class="min-w-0 p-6">
           <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
@@ -312,24 +332,23 @@
           <div id="itemsPanel" hidden class="space-y-4">
             <div>
               <h3 class="mb-2 text-sm font-semibold">Item-wise Aggregates (across uploaded PDFs)</h3>
-              <div class="overflow-x-auto rounded-lg border">
-                <table class="w-full border-collapse">
-                  <thead class="bg-muted/50">
+              <div class="max-h-[440px] overflow-auto rounded-lg border">
+                <table class="w-full border-separate border-spacing-0">
+                  <thead class="sticky top-0 z-10 bg-muted shadow-sm">
                     <tr>
-                      <th class="ui-th text-left">Item Description</th>
-                      <th class="ui-th text-right">Files</th>
-                      <th class="ui-th text-right">Qty</th>
-                      <th class="ui-th text-right">Taxable</th>
-                      <th class="ui-th text-right">Tax</th>
-                      <th class="ui-th text-right">Invoice Amount</th>
-                      <th class="ui-th text-right min-w-[124px]" title="Discount percentage (e.g. 10 for 10%)">Discount
+                      <th class="ui-th border-b border-border bg-muted text-left">Item Description</th>
+                      <th class="ui-th border-b border-border bg-muted text-right">Qty</th>
+                      <th class="ui-th border-b border-border bg-muted text-right">Taxable</th>
+                      <th class="ui-th border-b border-border bg-muted text-right">Tax</th>
+                      <th class="ui-th border-b border-border bg-muted text-right">Invoice Amount</th>
+                      <th class="ui-th border-b border-border bg-muted text-right min-w-[124px]"
+                        title="Discount percentage (e.g. 10 for 10%)">Discount
                         %</th>
-                      <th class="ui-th text-right min-w-[124px]">MRP</th>
-                      <th class="ui-th text-right">PTR</th>
-                      <th class="ui-th text-right">PTI</th>
-                      <th class="ui-th text-right">Difference</th>
-                      <th class="ui-th text-right">Claim Value</th>
-                      <th class="ui-th text-right">Amount</th>
+                      <th class="ui-th border-b border-border bg-muted text-right min-w-[124px]">MRP</th>
+                      <th class="ui-th border-b border-border bg-muted text-right">PTR</th>
+                      <th class="ui-th border-b border-border bg-muted text-right">PTI</th>
+                      <th class="ui-th border-b border-border bg-muted text-right">Difference</th>
+                      <th class="ui-th border-b border-border bg-muted text-right">Claim Value</th>
                     </tr>
                   </thead>
                   <tbody id="aggItemsBody"></tbody>
@@ -340,8 +359,16 @@
                 More</button>
             </div>
             <div>
-              <h3 class="mb-2 text-sm font-semibold">By Tax % (across uploaded PDFs)</h3>
-              <div class="overflow-x-auto rounded-lg border">
+              <button type="button" id="toggleSlabBtn" aria-expanded="false" aria-controls="aggSlabWrap"
+                class="mb-2 flex w-full items-center justify-between rounded-md border bg-muted/40 px-3 py-2 text-left text-sm font-semibold transition-colors hover:bg-muted/70 cursor-pointer">
+                <span>By Tax % (across uploaded PDFs)</span>
+                <svg id="toggleSlabArrow" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24"
+                  fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"
+                  class="shrink-0 transition-transform duration-150">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              <div id="aggSlabWrap" hidden class="overflow-x-auto rounded-lg border">
                 <table class="w-full border-collapse">
                   <thead class="bg-muted/50">
                     <tr>
@@ -371,17 +398,7 @@
         </section>
 
         <!-- Right Claim Summary Panel -->
-        <aside class="flex flex-col border-t bg-muted/30 p-6 lg:border-l lg:border-t-0">
-          <h3 class="text-sm font-semibold">Total Claim Value</h3>
-          <div id="sideTotal" class="mt-2 text-3xl font-bold tracking-tight tabular-nums">0.00</div>
-          <p id="sideMeta" class="mt-0.5 text-xs text-muted-foreground">0 invoices</p>
 
-          <div id="steps" class="my-4 max-h-60 flex-1 space-y-2 overflow-y-auto pr-1"></div>
-
-          <button type="button" id="submitBtn" class="ui-btn ui-btn-primary w-full">
-            Submit Claim
-          </button>
-        </aside>
       </div>
     </main>
 
@@ -403,7 +420,7 @@
               <th class="ui-th">Hospital</th>
               <th class="ui-th">Claim Period</th>
               <th class="ui-th">Invoices</th>
-              <th class="ui-th text-right">Total Claim Value</th>
+              <th class="ui-th text-right">Total Claim Amount</th>
               <th class="ui-th text-right">Actions</th>
             </tr>
           </thead>
@@ -743,7 +760,7 @@
             byItem.set(it.description, a);
           });
         });
-        return [...byItem.entries()].sort((x, y) => y[1].amount - x[1].amount);
+        return [...byItem.entries()].sort((x, y) => x[0].localeCompare(y[0], undefined, { sensitivity: "base" }));
       }
 
       function computeTotalClaimValue() {
@@ -834,24 +851,18 @@
           acc.tax += a.tax;
           acc.invoiceAmt += a.amount;
           acc.claimVal += c.claimValue;
-          acc.mrpAmt += c.mrpAmount;
           return acc;
-        }, { qty: 0, taxable: 0, tax: 0, invoiceAmt: 0, claimVal: 0, mrpAmt: 0 });
+        }, { qty: 0, taxable: 0, tax: 0, invoiceAmt: 0, claimVal: 0 });
 
         const updateAggFooterTotals = () => {
-          let totalMrp = 0;
           let totalClaim = 0;
           sortedItems.forEach(([desc, a]) => {
             const hasCustom = Object.prototype.hasOwnProperty.call(state.itemPrices, desc);
             const hasDisc = Object.prototype.hasOwnProperty.call(state.itemDiscounts, desc);
             const p = hasCustom ? state.itemPrices[desc] : a.defaultPrice;
             const d = hasDisc ? state.itemDiscounts[desc] : a.defaultDiscountPct;
-            const c = computeClaimRow(p, d, a.qty);
-            totalMrp += c.mrpAmount;
-            totalClaim += c.claimValue;
+            totalClaim += computeClaimRow(p, d, a.qty).claimValue;
           });
-          const footMrp = $("aggFootMrpAmt");
-          if (footMrp) footMrp.textContent = fmt2(totalMrp);
           const footClaim = $("aggFootClaimVal");
           if (footClaim) footClaim.textContent = fmt2(totalClaim);
           $("hdrTotal").textContent = fmt2(Math.round(totalClaim * 100) / 100);
@@ -871,7 +882,6 @@
           tr.className = "border-t transition-colors hover:bg-muted/40";
           tr.innerHTML = `
             <td class="ui-td">${esc(desc)}</td>
-            <td class="ui-td text-right tabular-nums">${a.files.size}</td>
             <td class="ui-td text-right tabular-nums">${esc(Math.round(a.qty * 100) / 100)}</td>
             <td class="ui-td text-right tabular-nums">${fmt2(a.taxable)}</td>
             <td class="ui-td text-right tabular-nums">${fmt2(a.tax)}</td>
@@ -882,7 +892,6 @@
             <td class="pti-cell ui-td text-right tabular-nums">${fmt2(c.pti)}</td>
             <td class="diff-cell ui-td text-right tabular-nums">${fmt2(c.diff)}</td>
             <td class="claim-cell ui-td text-right tabular-nums font-bold text-primary">${fmt2(c.claimValue)}</td>
-            <td class="calc-amt ui-td text-right tabular-nums font-semibold">${fmt2(c.mrpAmount)}</td>
           `;
           const discInput = tr.querySelector(".disc-input");
           const mrpInput = tr.querySelector(".mrp-input");
@@ -890,7 +899,6 @@
           const ptiCell = tr.querySelector(".pti-cell");
           const diffCell = tr.querySelector(".diff-cell");
           const claimCell = tr.querySelector(".claim-cell");
-          const calcCell = tr.querySelector(".calc-amt");
 
           const recomputeRow = () => {
             const dRaw = parseFloat(discInput.value);
@@ -904,7 +912,6 @@
             ptiCell.textContent = fmt2(next.pti);
             diffCell.textContent = fmt2(next.diff);
             claimCell.textContent = fmt2(next.claimValue);
-            calcCell.textContent = fmt2(next.mrpAmount);
             updateAggFooterTotals();
           };
           discInput.addEventListener("input", recomputeRow);
@@ -914,7 +921,6 @@
         $("aggItemsFoot").innerHTML = sortedItems.length
           ? `<tr>
               <td class="ui-td">Total (${sortedItems.length} unique)</td>
-              <td class="ui-td text-right tabular-nums">${state.invoices.filter((i) => (i.items || []).length).length}</td>
               <td class="ui-td text-right tabular-nums">${esc(Math.round(aggTotals.qty * 100) / 100)}</td>
               <td class="ui-td text-right tabular-nums">${fmt2(aggTotals.taxable)}</td>
               <td class="ui-td text-right tabular-nums">${fmt2(aggTotals.tax)}</td>
@@ -925,7 +931,6 @@
               <td class="ui-td text-right text-muted-foreground">—</td>
               <td class="ui-td text-right text-muted-foreground">—</td>
               <td id="aggFootClaimVal" class="ui-td text-right tabular-nums text-primary">${fmt2(aggTotals.claimVal)}</td>
-              <td id="aggFootMrpAmt" class="ui-td text-right tabular-nums">${fmt2(aggTotals.mrpAmt)}</td>
             </tr>`
           : "";
         syncTotalClaimAmountDisplay();
@@ -1219,7 +1224,7 @@
             <div class="flex justify-between"><span class="text-muted-foreground">Claim ID</span><strong>${claim.id ? "#" + claim.id : "Local preview"}</strong></div>
             <div class="flex justify-between"><span class="text-muted-foreground">Hospital</span><strong>${claim.hospital_name}</strong></div>
             <div class="flex justify-between"><span class="text-muted-foreground">Claim Period</span><strong>${claim.period_from} to ${claim.period_to}</strong></div>
-            <div class="flex justify-between text-base"><span class="text-muted-foreground">Total Claim Value</span><strong class="tabular-nums">${fmt2(claim.total_amount)}</strong></div>
+            <div class="flex justify-between text-base"><span class="text-muted-foreground">Total Claim Amount</span><strong class="tabular-nums">${fmt2(claim.total_amount)}</strong></div>
           </div>
           <div class="mt-3 overflow-x-auto rounded-lg border">
             <table class="w-full border-collapse">
@@ -1301,6 +1306,13 @@
       $("tabInvoicesBtn").onclick = () => { state.subtab = "invoices"; applySubtab(); };
       $("tabItemsBtn").onclick = () => { state.subtab = "items"; applySubtab(); };
       $("aggLoadMoreBtn").onclick = () => { state.aggLimit += ITEM_PAGE_SIZE; renderAggregates(); };
+      $("toggleSlabBtn").onclick = () => {
+        const wrap = $("aggSlabWrap");
+        const open = wrap.hidden;
+        wrap.hidden = !open;
+        $("toggleSlabBtn").setAttribute("aria-expanded", String(open));
+        $("toggleSlabArrow").classList.toggle("rotate-180", open);
+      };
       $("csvBtn").onclick = () => {
         let run = 0;
         const rows = [["Hospital", "From", "To", "#", "Invoice", "Amount", "Running Total"]];
