@@ -277,7 +277,7 @@
           <div id="sideTotal" class="mt-2 text-3xl font-bold tracking-tight tabular-nums">0.00</div>
           <p id="sideMeta" class="mt-0.5 text-xs text-muted-foreground">0 invoices</p>
 
-          <div id="steps" class="my-4 max-h-48 flex-1 space-y-2 overflow-y-auto pr-1"></div>
+          <div id="steps" class="my-4 h-48 space-y-2 overflow-y-auto pr-1"></div>
 
           <button type="button" id="submitBtn" class="ui-btn ui-btn-primary w-full">
             Submit Claim
@@ -987,7 +987,13 @@
         const body = $("gridBody");
         const steps = $("steps");
         body.innerHTML = "";
-        steps.innerHTML = "";
+        steps.innerHTML = count
+          ? ""
+          : `<div class="flex h-full flex-col items-center justify-center rounded-md border border-dashed border-border bg-card/60 px-4 text-center text-xs text-muted-foreground">
+               <i data-lucide="receipt" class="mb-1.5 h-6 w-6 opacity-40"></i>
+               <span class="font-medium text-foreground/80">No invoices added</span>
+               <span class="mt-0.5">Summary appears here after upload</span>
+             </div>`;
 
         state.invoices.forEach((inv, idx) => {
           const tr = document.createElement("tr");
