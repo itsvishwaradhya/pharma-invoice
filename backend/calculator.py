@@ -79,6 +79,8 @@ def calculate_line_item(raw_item: dict[str, Any]) -> dict[str, Any]:
         if disc is not None and (disc != ZERO or disc_pct is None):
             effective_disc = disc
             net_unit_price = list_price - disc
+            if disc_pct is None and list_price > ZERO and disc >= ZERO:
+                disc_pct = round_money((disc / list_price) * HUNDRED)
         elif disc_pct is not None:
             effective_disc = round_money(list_price * (disc_pct / HUNDRED))
             net_unit_price = list_price * (Decimal("1") - disc_pct / HUNDRED)
@@ -255,3 +257,39 @@ def calculate_mrp_amount(mrp: Any, qty: Any) -> float:
     m = to_decimal(mrp) or ZERO
     q = to_decimal(qty) or ZERO
     return float(round_money(m * q))
+
+
+PTR_DIVISOR_1 = Decimal("1.14")
+PTR_DIVISOR_2 = Decimal("1.18")
+
+
+def calculate_item_claim_value(mrp: Any, discount_pct: Any, qty: Any) -> dict[str, float]:
+    """Deterministically compute PTR, PTI, Difference, and Claim Value.
+
+    Formula (discount_pct is a percentage, e.g. 10 for 10%):
+        ptr         = mrp / 1.14 / 1.18
+        pti         = ptr - (ptr * (discount_pct / 100))
+        diff        = ptr - pti
+        claim_value = qty * diff
+    """
+    m = to_decimal(mrp) or ZERO
+    d_pct = to_decimal(discount_pct) or ZERO
+    q = to_decimal(qty) or ZERO
+    if m < ZERO:
+        m = ZERO
+    if d_pct < ZERO:
+        d_pct = ZERO
+    if q < ZERO:
+        q = ZERO
+
+    ptr = m / PTR_DIVISOR_1 / PTR_DIVISOR_2
+    pti = ptr - (ptr * (d_pct / HUNDRED))
+    diff = ptr - pti
+    claim_value = q * diff
+
+    return {
+        "ptr": float(round_money(ptr)),
+        "pti": float(round_money(pti)),
+        "diff": float(round_money(diff)),
+        "claim_value": float(round_money(claim_value)),
+    }

@@ -322,7 +322,12 @@
                       <th class="ui-th text-right">Taxable</th>
                       <th class="ui-th text-right">Tax</th>
                       <th class="ui-th text-right">Invoice Amount</th>
+                      <th class="ui-th text-right min-w-[124px]" title="Discount percentage (e.g. 10 for 10%)">Discount %</th>
                       <th class="ui-th text-right min-w-[124px]">MRP</th>
+                      <th class="ui-th text-right">PTR</th>
+                      <th class="ui-th text-right">PTI</th>
+                      <th class="ui-th text-right">Difference</th>
+                      <th class="ui-th text-right">Claim Value</th>
                       <th class="ui-th text-right">Amount</th>
                     </tr>
                   </thead>
@@ -439,7 +444,7 @@
       ];
       const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
       const SHORT_MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-      const state = { invoices: [], nextId: 1, online: false, expanded: new Set(), subtab: "invoices", itemLimits: {}, aggLimit: 10, itemPrices: {} };
+      const state = { invoices: [], nextId: 1, online: false, expanded: new Set(), subtab: "invoices", itemLimits: {}, aggLimit: 10, itemPrices: {}, itemDiscounts: {} };
 
       const $ = (id) => document.getElementById(id);
       const todayStr = () => {
@@ -705,6 +710,60 @@
         return "";
       }
 
+      function computeClaimRow(mrp, discountPct, qty) {
+        const m = Number.isFinite(mrp) && mrp >= 0 ? mrp : 0;
+        const dPct = Number.isFinite(discountPct) && discountPct >= 0 ? discountPct : 0;
+        const q = Number.isFinite(qty) && qty >= 0 ? qty : 0;
+        const ptr = m / 1.14 / 1.18;
+        const pti = ptr - (ptr * (dPct / 100));
+        const diff = ptr - pti;
+        const claimValue = q * diff;
+        const mrpAmount = q * m;
+        return { ptr, pti, diff, claimValue, mrpAmount };
+      }
+
+      function computeAggregatedItems() {
+        const byItem = new Map();
+        state.invoices.forEach((inv) => {
+          (inv.items || []).forEach((it) => {
+            const a = byItem.get(it.description) || {
+              files: new Set(), qty: 0, taxable: 0, tax: 0, amount: 0,
+              defaultPrice: 0, defaultDiscountPct: 0,
+            };
+            a.files.add(inv.id);
+            a.qty += it.qty || 0;
+            a.taxable += it.taxable || 0;
+            a.tax += it.tax || 0;
+            a.amount += it.amount || 0;
+            if (!a.defaultPrice && Number.isFinite(it.list_price) && it.list_price > 0) a.defaultPrice = it.list_price;
+            if (!a.defaultDiscountPct && Number.isFinite(it.disc_pct) && it.disc_pct > 0) {
+              a.defaultDiscountPct = Math.round(it.disc_pct * 100) / 100;
+            }
+            byItem.set(it.description, a);
+          });
+        });
+        return [...byItem.entries()].sort((x, y) => y[1].amount - x[1].amount);
+      }
+
+      function computeTotalClaimValue() {
+        const sortedItems = computeAggregatedItems();
+        return sortedItems.reduce((sum, [desc, a]) => {
+          const hasPrice = Object.prototype.hasOwnProperty.call(state.itemPrices, desc);
+          const hasDisc = Object.prototype.hasOwnProperty.call(state.itemDiscounts, desc);
+          const mrp = hasPrice ? state.itemPrices[desc] : a.defaultPrice;
+          const disc = hasDisc ? state.itemDiscounts[desc] : a.defaultDiscountPct;
+          return sum + computeClaimRow(mrp, disc, a.qty).claimValue;
+        }, 0);
+      }
+
+      function syncTotalClaimAmountDisplay() {
+        const totalClaimVal = Math.round(computeTotalClaimValue() * 100) / 100;
+        $("hdrTotal").textContent = fmt2(totalClaimVal);
+        $("sideTotal").textContent = fmt2(totalClaimVal);
+        const footClaim = $("aggFootClaimVal");
+        if (footClaim) footClaim.textContent = fmt2(totalClaimVal);
+      }
+
       function updateTotals() {
         let run = 0;
         const totalAll = state.invoices.reduce((s, i) => s + (i.amount || 0), 0);
@@ -744,12 +803,11 @@
             if (metaRight) metaRight.textContent = `Running: ${fmt2(run)}`;
           }
         });
-        $("hdrTotal").textContent = fmt2(run);
-        $("sideTotal").textContent = fmt2(run);
         $("footerTotal").textContent = fmt2(run);
+        syncTotalClaimAmountDisplay();
         const count = state.invoices.length;
         $("sideMeta").textContent = totalItems > 0
-          ? `${count} ${count === 1 ? "invoice" : "invoices"} · ${totalItems} ${totalItems === 1 ? "item" : "items"}`
+          ? `${count} ${count === 1 ? "invoice" : "invoices"} · ${totalItems} ${totalItems === 1 ? "item" : "items"} · Invoices: ${fmt2(run)}`
           : `${count} ${count === 1 ? "invoice" : "invoices"}`;
       }
 
@@ -757,46 +815,56 @@
         const flat = [];
         state.invoices.forEach((inv) => (inv.items || []).forEach((it) => flat.push({ ...it, fileId: inv.id })));
         $("aggEmpty").hidden = flat.length > 0;
-        const byItem = new Map();
         const bySlab = new Map();
         flat.forEach((it) => {
-          const a = byItem.get(it.description) || { files: new Set(), qty: 0, taxable: 0, tax: 0, amount: 0, defaultPrice: 0 };
-          a.files.add(it.fileId); a.qty += it.qty || 0; a.taxable += it.taxable || 0; a.tax += it.tax || 0; a.amount += it.amount || 0;
-          if (!a.defaultPrice && Number.isFinite(it.list_price) && it.list_price > 0) a.defaultPrice = it.list_price;
-          byItem.set(it.description, a);
           const s = bySlab.get(it.tax_pct) || { count: 0, qty: 0, taxable: 0, tax: 0, amount: 0 };
           s.count++; s.qty += it.qty || 0; s.taxable += it.taxable || 0; s.tax += it.tax || 0; s.amount += it.amount || 0;
           bySlab.set(it.tax_pct, s);
         });
-        const sortedItems = [...byItem.entries()].sort((x, y) => y[1].amount - x[1].amount);
+        const sortedItems = computeAggregatedItems();
         const aggTotals = sortedItems.reduce((acc, [desc, a]) => {
           const hasCustom = Object.prototype.hasOwnProperty.call(state.itemPrices, desc);
+          const hasDisc = Object.prototype.hasOwnProperty.call(state.itemDiscounts, desc);
           const p = hasCustom ? state.itemPrices[desc] : a.defaultPrice;
+          const d = hasDisc ? state.itemDiscounts[desc] : a.defaultDiscountPct;
+          const c = computeClaimRow(p, d, a.qty);
           acc.qty += a.qty;
           acc.taxable += a.taxable;
           acc.tax += a.tax;
           acc.invoiceAmt += a.amount;
-          acc.mrpAmt += (Number.isFinite(p) ? p : 0) * a.qty;
+          acc.claimVal += c.claimValue;
+          acc.mrpAmt += c.mrpAmount;
           return acc;
-        }, { qty: 0, taxable: 0, tax: 0, invoiceAmt: 0, mrpAmt: 0 });
+        }, { qty: 0, taxable: 0, tax: 0, invoiceAmt: 0, claimVal: 0, mrpAmt: 0 });
 
-        const updateAggMrpTotal = () => {
-          const footMrp = $("aggFootMrpAmt");
-          if (!footMrp) return;
-          const totalMrp = sortedItems.reduce((sum, [desc, a]) => {
+        const updateAggFooterTotals = () => {
+          let totalMrp = 0;
+          let totalClaim = 0;
+          sortedItems.forEach(([desc, a]) => {
             const hasCustom = Object.prototype.hasOwnProperty.call(state.itemPrices, desc);
+            const hasDisc = Object.prototype.hasOwnProperty.call(state.itemDiscounts, desc);
             const p = hasCustom ? state.itemPrices[desc] : a.defaultPrice;
-            return sum + (Number.isFinite(p) ? p : 0) * a.qty;
-          }, 0);
-          footMrp.textContent = fmt2(totalMrp);
+            const d = hasDisc ? state.itemDiscounts[desc] : a.defaultDiscountPct;
+            const c = computeClaimRow(p, d, a.qty);
+            totalMrp += c.mrpAmount;
+            totalClaim += c.claimValue;
+          });
+          const footMrp = $("aggFootMrpAmt");
+          if (footMrp) footMrp.textContent = fmt2(totalMrp);
+          const footClaim = $("aggFootClaimVal");
+          if (footClaim) footClaim.textContent = fmt2(totalClaim);
+          $("hdrTotal").textContent = fmt2(Math.round(totalClaim * 100) / 100);
+          $("sideTotal").textContent = fmt2(Math.round(totalClaim * 100) / 100);
         };
 
         const aggBody = $("aggItemsBody");
         aggBody.innerHTML = "";
         sortedItems.slice(0, state.aggLimit).forEach(([desc, a]) => {
           const hasCustom = Object.prototype.hasOwnProperty.call(state.itemPrices, desc);
+          const hasDisc = Object.prototype.hasOwnProperty.call(state.itemDiscounts, desc);
           const priceVal = hasCustom ? state.itemPrices[desc] : a.defaultPrice;
-          const calcAmount = (Number.isFinite(priceVal) ? priceVal : 0) * a.qty;
+          const discVal = hasDisc ? state.itemDiscounts[desc] : a.defaultDiscountPct;
+          const c = computeClaimRow(priceVal, discVal, a.qty);
 
           const tr = document.createElement("tr");
           tr.className = "border-t transition-colors hover:bg-muted/40";
@@ -807,18 +875,39 @@
             <td class="ui-td text-right tabular-nums">${fmt2(a.taxable)}</td>
             <td class="ui-td text-right tabular-nums">${fmt2(a.tax)}</td>
             <td class="ui-td text-right tabular-nums font-medium">${fmt2(a.amount)}</td>
-            <td class="ui-td text-right min-w-[124px]"><input type="number" min="0" step="0.01" placeholder="0.00" class="price-input tabular-nums" value="${priceVal > 0 ? priceVal : ""}" /></td>
-            <td class="calc-amt ui-td text-right tabular-nums font-semibold">${fmt2(calcAmount)}</td>
+            <td class="ui-td text-right min-w-[124px]"><input type="number" min="0" max="100" step="0.01" placeholder="0.00" title="Discount percentage (e.g. 10 = 10%)" class="disc-input price-input tabular-nums" value="${discVal > 0 ? discVal : ""}" /></td>
+            <td class="ui-td text-right min-w-[124px]"><input type="number" min="0" step="0.01" placeholder="0.00" class="mrp-input price-input tabular-nums" value="${priceVal > 0 ? priceVal : ""}" /></td>
+            <td class="ptr-cell ui-td text-right tabular-nums">${fmt2(c.ptr)}</td>
+            <td class="pti-cell ui-td text-right tabular-nums">${fmt2(c.pti)}</td>
+            <td class="diff-cell ui-td text-right tabular-nums">${fmt2(c.diff)}</td>
+            <td class="claim-cell ui-td text-right tabular-nums font-bold text-primary">${fmt2(c.claimValue)}</td>
+            <td class="calc-amt ui-td text-right tabular-nums font-semibold">${fmt2(c.mrpAmount)}</td>
           `;
-          const input = tr.querySelector(".price-input");
+          const discInput = tr.querySelector(".disc-input");
+          const mrpInput = tr.querySelector(".mrp-input");
+          const ptrCell = tr.querySelector(".ptr-cell");
+          const ptiCell = tr.querySelector(".pti-cell");
+          const diffCell = tr.querySelector(".diff-cell");
+          const claimCell = tr.querySelector(".claim-cell");
           const calcCell = tr.querySelector(".calc-amt");
-          input.addEventListener("input", (e) => {
-            const parsed = parseFloat(e.target.value);
-            const nextPrice = Number.isFinite(parsed) && parsed >= 0 ? parsed : 0;
-            state.itemPrices[desc] = nextPrice;
-            calcCell.textContent = fmt2(nextPrice * a.qty);
-            updateAggMrpTotal();
-          });
+
+          const recomputeRow = () => {
+            const dRaw = parseFloat(discInput.value);
+            const mRaw = parseFloat(mrpInput.value);
+            const nextDisc = Number.isFinite(dRaw) && dRaw >= 0 ? dRaw : 0;
+            const nextMrp = Number.isFinite(mRaw) && mRaw >= 0 ? mRaw : 0;
+            state.itemDiscounts[desc] = nextDisc;
+            state.itemPrices[desc] = nextMrp;
+            const next = computeClaimRow(nextMrp, nextDisc, a.qty);
+            ptrCell.textContent = fmt2(next.ptr);
+            ptiCell.textContent = fmt2(next.pti);
+            diffCell.textContent = fmt2(next.diff);
+            claimCell.textContent = fmt2(next.claimValue);
+            calcCell.textContent = fmt2(next.mrpAmount);
+            updateAggFooterTotals();
+          };
+          discInput.addEventListener("input", recomputeRow);
+          mrpInput.addEventListener("input", recomputeRow);
           aggBody.appendChild(tr);
         });
         $("aggItemsFoot").innerHTML = sortedItems.length
@@ -830,9 +919,15 @@
               <td class="ui-td text-right tabular-nums">${fmt2(aggTotals.tax)}</td>
               <td class="ui-td text-right tabular-nums">${fmt2(aggTotals.invoiceAmt)}</td>
               <td class="ui-td text-right text-muted-foreground">—</td>
+              <td class="ui-td text-right text-muted-foreground">—</td>
+              <td class="ui-td text-right text-muted-foreground">—</td>
+              <td class="ui-td text-right text-muted-foreground">—</td>
+              <td class="ui-td text-right text-muted-foreground">—</td>
+              <td id="aggFootClaimVal" class="ui-td text-right tabular-nums text-primary">${fmt2(aggTotals.claimVal)}</td>
               <td id="aggFootMrpAmt" class="ui-td text-right tabular-nums">${fmt2(aggTotals.mrpAmt)}</td>
             </tr>`
           : "";
+        syncTotalClaimAmountDisplay();
 
         const aggBtn = $("aggLoadMoreBtn");
         const remaining = sortedItems.length - Math.min(state.aggLimit, sortedItems.length);
@@ -1201,7 +1296,7 @@
       ["dragleave", "drop"].forEach((ev) => $("dropzone").addEventListener(ev, (e) => { e.preventDefault(); $("dropzone").classList.remove("border-primary", "bg-muted/80"); }));
       $("dropzone").addEventListener("drop", (e) => addFiles(e.dataTransfer.files));
 
-      $("clearBtn").onclick = () => { state.invoices = []; state.expanded.clear(); state.itemLimits = {}; state.aggLimit = ITEM_PAGE_SIZE; render(); };
+      $("clearBtn").onclick = () => { state.invoices = []; state.expanded.clear(); state.itemLimits = {}; state.itemPrices = {}; state.itemDiscounts = {}; state.aggLimit = ITEM_PAGE_SIZE; render(); };
       $("tabInvoicesBtn").onclick = () => { state.subtab = "invoices"; applySubtab(); };
       $("tabItemsBtn").onclick = () => { state.subtab = "items"; applySubtab(); };
       $("aggLoadMoreBtn").onclick = () => { state.aggLimit += ITEM_PAGE_SIZE; renderAggregates(); };
@@ -1229,8 +1324,18 @@
         if (failedRow) return toast(`'${failedRow.name}' failed extraction. Click Retry first.`, "error");
         const invalidRow = state.invoices.find((i) => validateRowAmount(i.amount));
         if (invalidRow) return toast(`Fix amount for ${invalidRow.name}: ${validateRowAmount(invalidRow.amount)}`, "error");
-        const total = state.invoices.reduce((s, i) => s + (i.amount || 0), 0);
-        if (total <= 0) return toast("Total must be greater than 0.", "error");
+        const totalInvoiceAmt = state.invoices.reduce((s, i) => s + (i.amount || 0), 0);
+        if (totalInvoiceAmt <= 0) return toast("Total must be greater than 0.", "error");
+        const aggItems = computeAggregatedItems();
+        const item_claim_adjustments = aggItems.map(([desc, a]) => {
+          const hasPrice = Object.prototype.hasOwnProperty.call(state.itemPrices, desc);
+          const hasDisc = Object.prototype.hasOwnProperty.call(state.itemDiscounts, desc);
+          const mrp = hasPrice ? state.itemPrices[desc] : a.defaultPrice;
+          const discount = hasDisc ? state.itemDiscounts[desc] : a.defaultDiscountPct;
+          return { description: desc, mrp, discount };
+        });
+        const totalClaimValue = Math.round(computeTotalClaimValue() * 100) / 100;
+        const submitTotal = aggItems.length > 0 ? totalClaimValue : totalInvoiceAmt;
 
         if (!state.online) {
           let run = 0;
@@ -1239,7 +1344,7 @@
             hospital_name: hospitalNameOf($("hospital").value),
             period_from: $("periodFrom").value,
             period_to: $("periodTo").value,
-            total_amount: total,
+            total_amount: submitTotal,
             invoices: state.invoices.map((i, idx) => ({ sort_order: idx + 1, file_name: i.name, amount: i.amount || 0, cumulative_sum: (run += i.amount || 0) })),
           }, "Claim Summary");
         }
@@ -1264,7 +1369,13 @@
           const data = await apiFetch("/api/claims", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ hospital_id: $("hospital").value, period_from: $("periodFrom").value, period_to: $("periodTo").value, invoices }),
+            body: JSON.stringify({
+              hospital_id: $("hospital").value,
+              period_from: $("periodFrom").value,
+              period_to: $("periodTo").value,
+              invoices,
+              item_claim_adjustments,
+            }),
           });
           toast(`Claim #${data.claim.id} saved.`, "success");
           showSummary(data.claim, `Claim #${data.claim.id} Saved`);

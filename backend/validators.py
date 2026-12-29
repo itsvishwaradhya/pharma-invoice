@@ -8,7 +8,7 @@ from pathlib import Path
 
 from decimal import Decimal
 
-from calculator import calculate_invoice, round_money, to_decimal
+from calculator import calculate_invoice, calculate_item_claim_value, round_money, to_decimal
 from config import (
     ALLOWED_EXTENSIONS,
     HOSPITAL_MAP,
@@ -312,6 +312,63 @@ def validate_claim_payload(body: dict) -> tuple[dict | None, list[dict]]:
     if not errors and running_total <= Decimal("0.00"):
         add_error("total_amount", "Total cumulative sum must be greater than 0.")
 
+    # When item_claim_adjustments is sent, compute Total Claim Amount from Claim Value.
+    total_amount_dec = running_total
+    raw_adjustments = body.get("item_claim_adjustments")
+    if not errors and isinstance(raw_adjustments, list) and raw_adjustments:
+        qty_by_desc: dict[str, Decimal] = {}
+        default_mrp_by_desc: dict[str, Decimal] = {}
+        default_disc_by_desc: dict[str, Decimal] = {}
+        for inv in validated_invoices:
+            for it in inv.get("items") or []:
+                desc = str(it.get("description") or "").strip()
+                if not desc:
+                    continue
+                qty_by_desc[desc] = qty_by_desc.get(desc, Decimal("0")) + (
+                    to_decimal(it.get("qty")) or Decimal("0")
+                )
+                lp = to_decimal(it.get("list_price")) or Decimal("0")
+                if desc not in default_mrp_by_desc and lp > Decimal("0"):
+                    default_mrp_by_desc[desc] = lp
+                dp = to_decimal(it.get("disc_pct"))
+                if desc not in default_disc_by_desc and dp is not None and dp > Decimal("0"):
+                    default_disc_by_desc[desc] = dp
+
+        if qty_by_desc:
+            adj_map: dict[str, tuple[Decimal, Decimal]] = {}
+            for a_idx, adj in enumerate(raw_adjustments):
+                if not isinstance(adj, dict):
+                    continue
+                desc = str(adj.get("description") or "").strip()
+                if not desc or desc not in qty_by_desc:
+                    continue
+                mrp_dec = to_decimal(adj.get("mrp"))
+                disc_dec = to_decimal(adj.get("discount"))
+                if mrp_dec is None or mrp_dec < Decimal("0"):
+                    add_error(f"item_claim_adjustments[{a_idx}].mrp", f"Invalid MRP for '{desc}'.")
+                    continue
+                if disc_dec is None or disc_dec < Decimal("0") or disc_dec > Decimal("100"):
+                    add_error(
+                        f"item_claim_adjustments[{a_idx}].discount",
+                        f"Discount % for '{desc}' must be between 0 and 100.",
+                    )
+                    continue
+                adj_map[desc] = (mrp_dec, disc_dec)
+
+            if not errors:
+                claim_sum = Decimal("0.00")
+                for desc, qty_dec in qty_by_desc.items():
+                    mrp_val, disc_val = adj_map.get(
+                        desc,
+                        (
+                            default_mrp_by_desc.get(desc, Decimal("0")),
+                            default_disc_by_desc.get(desc, Decimal("0")),
+                        ),
+                    )
+                    calc_cv = calculate_item_claim_value(mrp_val, disc_val, qty_dec)
+                    claim_sum = round_money(claim_sum + Decimal(str(calc_cv["claim_value"])))
+                total_amount_dec = claim_sum
+
     if errors:
         return None, errors
 
@@ -322,7 +379,7 @@ def validate_claim_payload(body: dict) -> tuple[dict | None, list[dict]]:
             "period_from": period_from_raw,
             "period_to": period_to_raw,
             "invoice_count": len(validated_invoices),
-            "total_amount": float(running_total),
+            "total_amount": float(total_amount_dec),
             "invoices": validated_invoices,
         },
         [],

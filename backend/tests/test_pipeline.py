@@ -201,6 +201,53 @@ class TestCalculatorAgainstSampleCSV(unittest.TestCase):
         self.assertEqual(cum, [0.1, 0.3, 0.6])
         self.assertEqual(total, 0.6)
 
+    def test_item_claim_value_formula(self):
+        # mrp=134.52 -> ptr = 134.52 / 1.14 / 1.18 = 100.00
+        # discount_pct=10 -> pti = 90.00, diff = 10.00, qty=5 -> claim_value = 50.00
+        res = calculator.calculate_item_claim_value(134.52, 10, 5)
+        self.assertEqual(res["ptr"], 100.0)
+        self.assertEqual(res["pti"], 90.0)
+        self.assertEqual(res["diff"], 10.0)
+        self.assertEqual(res["claim_value"], 50.0)
+
+    def test_flat_discount_derives_disc_pct(self):
+        # list_price=80, disc=5 -> disc_pct = 6.25%
+        res = calculator.calculate_invoice(
+            {"items": [{"description": "Cough Syrup", "qty": 1, "list_price": 80, "disc": 5, "tax_pct": 12}]}
+        )
+        self.assertEqual(res["items"][0]["disc_pct"], 6.25)
+
+    def test_claim_total_uses_claim_value_when_adjustments_sent(self):
+        payload = {
+            "hospital_id": "apollo",
+            "period_from": "2026-12-01",
+            "period_to": "2026-12-10",
+            "invoices": [
+                {
+                    "name": "inv1.pdf",
+                    "size": 100,
+                    "items": [
+                        {
+                            "description": "Paracetamol 500mg",
+                            "qty": 5,
+                            "list_price": 20.0,
+                            "disc": 0.0,
+                            "tax_pct": 5.0,
+                        }
+                    ],
+                }
+            ],
+            "item_claim_adjustments": [
+                {"description": "Paracetamol 500mg", "mrp": 134.52, "discount": 10}
+            ],
+        }
+        validated, errors = validators.validate_claim_payload(payload)
+        self.assertEqual(errors, [])
+        assert validated is not None
+        # Invoice amount is 5 * 20 * 1.05 = 105.00, but Total Claim Amount = Claim Value = 50.00
+        self.assertEqual(validated["invoices"][0]["amount"], 105.0)
+        self.assertEqual(validated["total_amount"], 50.0)
+
 
 class TestGeminiExtractor(unittest.TestCase):
     """Verify Gemini extraction-only behavior and error handling."""
