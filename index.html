@@ -168,7 +168,7 @@
           Invoices: <strong id="hdrCount">0</strong>
         </span>
         <span class="ui-badge border-primary/15 bg-primary text-primary-foreground tabular-nums">
-          Total Claim Amount: <strong id="hdrTotal">0.00</strong>
+          Total Claim Value: <strong id="hdrTotal">0.00</strong>
         </span>
       </div>
     </header>
@@ -322,7 +322,8 @@
                       <th class="ui-th text-right">Taxable</th>
                       <th class="ui-th text-right">Tax</th>
                       <th class="ui-th text-right">Invoice Amount</th>
-                      <th class="ui-th text-right min-w-[124px]" title="Discount percentage (e.g. 10 for 10%)">Discount %</th>
+                      <th class="ui-th text-right min-w-[124px]" title="Discount percentage (e.g. 10 for 10%)">Discount
+                        %</th>
                       <th class="ui-th text-right min-w-[124px]">MRP</th>
                       <th class="ui-th text-right">PTR</th>
                       <th class="ui-th text-right">PTI</th>
@@ -371,7 +372,7 @@
 
         <!-- Right Claim Summary Panel -->
         <aside class="flex flex-col border-t bg-muted/30 p-6 lg:border-l lg:border-t-0">
-          <h3 class="text-sm font-semibold">Total Claim Amount</h3>
+          <h3 class="text-sm font-semibold">Total Claim Value</h3>
           <div id="sideTotal" class="mt-2 text-3xl font-bold tracking-tight tabular-nums">0.00</div>
           <p id="sideMeta" class="mt-0.5 text-xs text-muted-foreground">0 invoices</p>
 
@@ -402,7 +403,7 @@
               <th class="ui-th">Hospital</th>
               <th class="ui-th">Claim Period</th>
               <th class="ui-th">Invoices</th>
-              <th class="ui-th text-right">Total Claim Amount</th>
+              <th class="ui-th text-right">Total Claim Value</th>
               <th class="ui-th text-right">Actions</th>
             </tr>
           </thead>
@@ -796,8 +797,8 @@
               metaLeft.textContent = inv.status === "extracting"
                 ? "Extracting…"
                 : inv.status === "error"
-                ? "Error"
-                : `${n} ${n === 1 ? "item" : "items"}`;
+                  ? "Error"
+                  : `${n} ${n === 1 ? "item" : "items"}`;
             }
             const metaRight = bar.querySelector(".step-run");
             if (metaRight) metaRight.textContent = `Running: ${fmt2(run)}`;
@@ -989,19 +990,19 @@
           const amountHtml = inv.status === "extracting"
             ? `<span class="text-xs text-muted-foreground">Extracting…</span>`
             : inv.status === "error"
-            ? `<span class="text-xs font-medium text-destructive" title="${esc(inv.errorMsg || "Extraction failed")}">Failed</span>`
-            : fmt2(inv.amount);
+              ? `<span class="text-xs font-medium text-destructive" title="${esc(inv.errorMsg || "Extraction failed")}">Failed</span>`
+              : fmt2(inv.amount);
           const itemCount = Array.isArray(inv.items) ? inv.items.length : 0;
           const incompleteCount = inv.incompleteItemCount || 0;
           const fileSub = inv.status === "extracting"
             ? `<span class="block text-[11px] text-muted-foreground">Extracting items…</span>`
             : inv.status === "error"
-            ? `<span class="block text-[11px] text-destructive">${esc(inv.errorMsg || "Extraction failed")}</span>`
-            : incompleteCount > 0
-            ? `<span class="block text-[11px] text-amber-700 font-medium">${itemCount} items · ${incompleteCount} missing qty/price</span>`
-            : itemCount > 0
-            ? `<span class="block text-[11px] text-muted-foreground">${itemCount} ${itemCount === 1 ? "item" : "items"}</span>`
-            : "";
+              ? `<span class="block text-[11px] text-destructive">${esc(inv.errorMsg || "Extraction failed")}</span>`
+              : incompleteCount > 0
+                ? `<span class="block text-[11px] text-amber-700 font-medium">${itemCount} items · ${incompleteCount} missing qty/price</span>`
+                : itemCount > 0
+                  ? `<span class="block text-[11px] text-muted-foreground">${itemCount} ${itemCount === 1 ? "item" : "items"}</span>`
+                  : "";
           tr.innerHTML = `
             <td class="ui-td tabular-nums text-muted-foreground">${idx + 1}</td>
             <td class="ui-td"><div class="flex items-center gap-2"><span class="ui-badge border-transparent bg-secondary text-secondary-foreground uppercase">${inv.ext.slice(0, 4)}</span><div class="min-w-0"><span class="file-title block truncate font-medium max-w-[200px]"></span>${fileSub}</div></div></td>
@@ -1218,7 +1219,7 @@
             <div class="flex justify-between"><span class="text-muted-foreground">Claim ID</span><strong>${claim.id ? "#" + claim.id : "Local preview"}</strong></div>
             <div class="flex justify-between"><span class="text-muted-foreground">Hospital</span><strong>${claim.hospital_name}</strong></div>
             <div class="flex justify-between"><span class="text-muted-foreground">Claim Period</span><strong>${claim.period_from} to ${claim.period_to}</strong></div>
-            <div class="flex justify-between text-base"><span class="text-muted-foreground">Total Claim Amount</span><strong class="tabular-nums">${fmt2(claim.total_amount)}</strong></div>
+            <div class="flex justify-between text-base"><span class="text-muted-foreground">Total Claim Value</span><strong class="tabular-nums">${fmt2(claim.total_amount)}</strong></div>
           </div>
           <div class="mt-3 overflow-x-auto rounded-lg border">
             <table class="w-full border-collapse">
