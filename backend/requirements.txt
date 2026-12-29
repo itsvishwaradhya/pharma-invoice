@@ -1,2 +1,2 @@
-# Zero external Python dependencies required.
-# Backend uses only Python stdlib (http.server, sqlite3, urllib.request, decimal).
+pypdf>=7.4.2
+pyodbc>=5.5.0

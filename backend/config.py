@@ -63,6 +63,13 @@ def get_gemini_model() -> str:
     return os.environ.get("GEMINI_MODEL", GEMINI_DEFAULT_MODEL).strip() or GEMINI_DEFAULT_MODEL
 
 
+MSSQL_TIMEOUT_SECONDS = int(os.environ.get("MSSQL_TIMEOUT_SECONDS", "15"))
+
+
+def get_mssql_connection() -> str:
+    return os.environ.get("MSSQL_CONNECTION", "").strip()
+
+
 HOSPITALS = [
     {"id": "apollo", "name": "Apollo Hospitals"},
     {"id": "fortis", "name": "Fortis Healthcare"},

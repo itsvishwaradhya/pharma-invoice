@@ -6,7 +6,6 @@ import io
 import json
 import mimetypes
 import re
-import sqlite3
 import sys
 import traceback
 import uuid
@@ -16,6 +15,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+import pyodbc
+
 from calculator import calculate_invoice
 from config import (
     HOSPITALS,
@@ -24,8 +25,9 @@ from config import (
     UPLOADS_DIR,
     get_gemini_api_key,
     get_gemini_model,
+    get_mssql_connection,
 )
-from db import format_claim, get_db, init_storage
+from db import fetch_all_dicts, fetch_one_dict, format_claim, get_db, init_storage
 from errors import (
     AppError,
     BadRequestError,
@@ -65,7 +67,7 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
             return
         except AppError as err:
             self.send_error_response(err)
-        except sqlite3.Error:
+        except pyodbc.Error:
             traceback.print_exc(file=sys.stderr)
             self.send_error_response(DatabaseError())
         except Exception:
@@ -130,6 +132,8 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
                 {
                     "status": "ok",
                     "service": "hospital-invoice-backend",
+                    "database": "mssql",
+                    "db_configured": bool(get_mssql_connection()),
                     "extractor": "gemini",
                     "gemini_configured": bool(get_gemini_api_key()),
                     "gemini_model": get_gemini_model(),
@@ -143,7 +147,9 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
 
         if path == "/api/claims":
             with get_db() as conn:
-                rows = conn.execute("SELECT * FROM claims ORDER BY id DESC").fetchall()
+                cur = conn.cursor()
+                cur.execute("SELECT * FROM dbo.claims ORDER BY id DESC")
+                rows = fetch_all_dicts(cur)
                 claims = [format_claim(conn, r) for r in rows]
             self.send_json({"claims": claims})
             return
@@ -152,7 +158,9 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
         if m_claim:
             claim_id = int(m_claim.group(1))
             with get_db() as conn:
-                row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
+                cur = conn.cursor()
+                cur.execute("SELECT * FROM dbo.claims WHERE id = ?", (claim_id,))
+                row = fetch_one_dict(cur)
                 if not row:
                     raise NotFoundError(f"Claim #{claim_id} not found.")
                 self.send_json({"claim": format_claim(conn, row)})
@@ -162,7 +170,9 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
         if m_export:
             claim_id = int(m_export.group(1))
             with get_db() as conn:
-                row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
+                cur = conn.cursor()
+                cur.execute("SELECT * FROM dbo.claims WHERE id = ?", (claim_id,))
+                row = fetch_one_dict(cur)
                 if not row:
                     raise NotFoundError(f"Claim #{claim_id} not found.")
                 claim = format_claim(conn, row)
@@ -250,16 +260,18 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
 
         claim_id = int(m_claim.group(1))
         with get_db() as conn:
-            row = conn.execute("SELECT id FROM claims WHERE id = ?", (claim_id,)).fetchone()
-            if not row:
+            cur = conn.cursor()
+            cur.execute("SELECT id FROM dbo.claims WHERE id = ?", (claim_id,))
+            if not cur.fetchone():
                 raise NotFoundError(f"Claim #{claim_id} not found.")
 
-            stored_files = conn.execute(
-                "SELECT stored_name FROM invoices WHERE claim_id = ? AND stored_name IS NOT NULL",
+            cur.execute(
+                "SELECT stored_name FROM dbo.invoices WHERE claim_id = ? AND stored_name IS NOT NULL",
                 (claim_id,),
-            ).fetchall()
+            )
+            stored_files = fetch_all_dicts(cur)
 
-            conn.execute("DELETE FROM claims WHERE id = ?", (claim_id,))
+            cur.execute("DELETE FROM dbo.claims WHERE id = ?", (claim_id,))
             conn.commit()
 
         for sf in stored_files:
@@ -374,12 +386,14 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
         try:
             created_at = datetime.now(timezone.utc).isoformat(timespec="seconds")
             with get_db() as conn:
-                cursor = conn.execute(
+                cur = conn.cursor()
+                cur.execute(
                     """
-                    INSERT INTO claims (
+                    INSERT INTO dbo.claims (
                         hospital_id, hospital_name, period_from, period_to,
                         invoice_count, total_amount, created_at
                     )
+                    OUTPUT INSERTED.id
                     VALUES (?, ?, ?, ?, ?, ?, ?)
                     """,
                     (
@@ -392,10 +406,10 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
                         created_at,
                     ),
                 )
-                claim_id = cursor.lastrowid
-                conn.executemany(
+                claim_id = int(cur.fetchone()[0])
+                cur.executemany(
                     """
-                    INSERT INTO invoices (
+                    INSERT INTO dbo.invoices (
                         claim_id, sort_order, file_name, stored_name,
                         file_ext, file_size, amount, cumulative_sum, items_json,
                         calculation_source, printed_total, discrepancy,
@@ -426,9 +440,10 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
                 )
                 conn.commit()
 
-                row = conn.execute("SELECT * FROM claims WHERE id = ?", (claim_id,)).fetchone()
+                cur.execute("SELECT * FROM dbo.claims WHERE id = ?", (claim_id,))
+                row = fetch_one_dict(cur)
                 claim_data = format_claim(conn, row)
-        except sqlite3.Error:
+        except pyodbc.Error:
             for p in saved_files:
                 p.unlink(missing_ok=True)
             raise

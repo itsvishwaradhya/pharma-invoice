@@ -18,6 +18,7 @@ if str(BACKEND_DIR) not in sys.path:
     sys.path.insert(0, str(BACKEND_DIR))
 
 import calculator
+import db
 import gemini_extractor
 import validators
 from errors import BadRequestError, ConfigurationError, ExternalServiceError
@@ -373,6 +374,40 @@ class TestValidatorsServerSideRecalc(unittest.TestCase):
         self.assertEqual(validated["invoices"][1]["amount"], 100.0)
         self.assertEqual(validated["invoices"][1]["cumulative_sum"], 142.0)
         self.assertEqual(validated["total_amount"], 142.0)
+
+
+class TestMssqlConnectionBuilder(unittest.TestCase):
+    """Verify MSSQL connection string normalization across formats."""
+
+    def test_empty_raises_configuration_error(self):
+        with self.assertRaises(ConfigurationError):
+            db.build_odbc_connection_string("")
+
+    def test_adonet_normalizes_to_odbc_driver_18(self):
+        raw = "Server=db.local,1433;Database=Claims;User Id=sa;Password=secret;TrustServerCertificate=True;"
+        out = db.build_odbc_connection_string(raw, driver_override="ODBC Driver 18 for SQL Server")
+        self.assertIn("DRIVER={ODBC Driver 18 for SQL Server}", out)
+        self.assertIn("SERVER=db.local,1433", out)
+        self.assertIn("DATABASE=Claims", out)
+        self.assertIn("UID=sa", out)
+        self.assertIn("PWD=secret", out)
+        self.assertIn("TrustServerCertificate=yes", out)
+
+    def test_uri_normalizes_to_odbc(self):
+        raw = "mssql+pyodbc://sa:p%40ss@localhost:1433/HospitalDB?Encrypt=False&TrustServerCertificate=True"
+        out = db.build_odbc_connection_string(raw, driver_override="ODBC Driver 18 for SQL Server")
+        self.assertIn("SERVER=localhost,1433", out)
+        self.assertIn("DATABASE=HospitalDB", out)
+        self.assertIn("UID=sa", out)
+        self.assertIn("PWD=p@ss", out)
+        self.assertIn("Encrypt=no", out)
+        self.assertIn("TrustServerCertificate=yes", out)
+
+    def test_odbc_passthrough(self):
+        raw = "Driver={ODBC Driver 17 for SQL Server};Server=.;Database=Claims;Trusted_Connection=yes;"
+        out = db.build_odbc_connection_string(raw)
+        self.assertIn("DRIVER={ODBC Driver 17 for SQL Server}", out)
+        self.assertIn("Trusted_Connection=yes", out)
 
 
 if __name__ == "__main__":
