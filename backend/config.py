@@ -5,7 +5,7 @@ from pathlib import Path
 
 BACKEND_DIR = Path(__file__).resolve().parent
 PROJECT_ROOT = BACKEND_DIR.parent
-INDEX_HTML_PATH = PROJECT_ROOT / "index.html"
+FRONTEND_DIST_DIR = PROJECT_ROOT / "frontend" / "dist"
 DB_PATH = BACKEND_DIR / "claims.db"
 UPLOADS_DIR = BACKEND_DIR / "uploads"
 ENV_PATH = PROJECT_ROOT / ".env"

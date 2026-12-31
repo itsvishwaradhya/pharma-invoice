@@ -1,0 +1,184 @@
+.panel {
+  overflow-x: auto;
+  border-radius: var(--radius);
+  border: 1px solid hsl(var(--border));
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.thead {
+  border-bottom: 1px solid hsl(var(--border));
+  background-color: hsl(var(--muted) / 0.5);
+}
+
+.colIndex {
+  width: 2.5rem;
+}
+
+.colAmount {
+  width: 8rem;
+}
+
+.colRunning {
+  width: 9rem;
+}
+
+.colActions {
+  width: 7rem;
+}
+
+.row {
+  border-top: 1px solid hsl(var(--border));
+  transition: background-color 150ms ease;
+}
+
+.row:first-child {
+  border-top: 0;
+}
+
+.row:hover {
+  background-color: hsl(var(--muted) / 0.4);
+}
+
+.fileCell {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.extBadge {
+  text-transform: uppercase;
+}
+
+.fileInfo {
+  min-width: 0;
+}
+
+.fileTitle {
+  display: block;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.fileSub {
+  display: block;
+  font-size: 11px;
+  color: hsl(var(--muted-foreground));
+}
+
+.fileSubError {
+  display: block;
+  font-size: 11px;
+  color: hsl(var(--destructive));
+}
+
+.fileSubWarn {
+  display: block;
+  font-size: 11px;
+  font-weight: 500;
+  color: hsl(var(--warning));
+}
+
+.extractingText {
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.failedText {
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: hsl(var(--destructive));
+}
+
+.actionBtn {
+  margin-right: 0.25rem;
+}
+
+.retryErrorBtn {
+  margin-right: 0.25rem;
+  border-color: hsl(var(--destructive) / 0.4);
+  color: hsl(var(--destructive));
+}
+
+.retryErrorBtn:hover {
+  background-color: hsl(var(--destructive) / 0.1);
+}
+
+.retryWarnBtn {
+  margin-right: 0.25rem;
+  border-color: hsl(var(--warning-border) / 0.5);
+  color: hsl(var(--warning));
+}
+
+.retryWarnBtn:hover {
+  background-color: hsl(var(--warning-bg));
+}
+
+.delBtn {
+  padding-left: 0.5rem;
+  padding-right: 0.5rem;
+}
+
+.chevron {
+  transition: transform 150ms ease;
+}
+
+.detailRow {
+  border-top: 1px solid hsl(var(--border));
+  background-color: hsl(var(--muted) / 0.2);
+}
+
+.detailCell {
+  max-width: 0;
+}
+
+.innerWrap {
+  overflow-x: auto;
+  border-radius: calc(var(--radius) - 2px);
+  border: 1px solid hsl(var(--border));
+  background-color: hsl(var(--card));
+}
+
+.innerTable {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 0.75rem;
+}
+
+.innerHead {
+  background-color: hsl(var(--muted) / 0.5);
+}
+
+.innerTotalRow {
+  border-top: 1px solid hsl(var(--border));
+  font-weight: 600;
+}
+
+.loadMoreBtn {
+  margin-top: 0.5rem;
+}
+
+.emptyState {
+  padding: 3rem 1rem;
+  text-align: center;
+  font-size: 0.875rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.emptyIcon {
+  margin: 0 auto 0.5rem;
+  opacity: 0.4;
+}
+
+.emptyText {
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: hsl(var(--muted-foreground));
+}

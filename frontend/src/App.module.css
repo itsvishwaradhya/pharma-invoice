@@ -1,0 +1,91 @@
+.container {
+  margin: 0 auto;
+  max-width: 80rem;
+  padding: 2rem 1rem;
+}
+
+@media (min-width: 640px) {
+  .container {
+    padding-left: 1.5rem;
+    padding-right: 1.5rem;
+  }
+}
+
+.mainCard {
+  overflow: hidden;
+}
+
+.formSection {
+  border-bottom: 1px solid hsl(var(--border));
+  padding: 1.5rem;
+}
+
+.formGrid {
+  display: grid;
+  gap: 1.25rem;
+}
+
+@media (min-width: 768px) {
+  .formGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.splitSection {
+  display: grid;
+  border-bottom: 1px solid hsl(var(--border));
+}
+
+@media (min-width: 1024px) {
+  .splitSection {
+    grid-template-columns: 1fr 320px;
+  }
+}
+
+.gridSection {
+  min-width: 0;
+  padding: 1.5rem;
+}
+
+.gridHeader {
+  margin-bottom: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.gridTitleRow {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.gridTitle {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.gridActions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.subtabs {
+  margin-bottom: 0.75rem;
+  display: flex;
+  gap: 0.5rem;
+}
+
+.formulaBar {
+  margin-top: 0.75rem;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  border-radius: var(--radius);
+  border: 1px solid hsl(var(--border));
+  background-color: hsl(var(--muted) / 0.4);
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+}

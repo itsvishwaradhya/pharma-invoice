@@ -1,0 +1,82 @@
+.zone {
+  display: flex;
+  flex-direction: column;
+  padding: 1.5rem;
+}
+
+.headingRow {
+  margin-bottom: 0.75rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.title {
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.subtitle {
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}
+
+.dropzone {
+  display: flex;
+  flex: 1;
+  cursor: pointer;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius);
+  border: 2px dashed hsl(var(--input));
+  background-color: hsl(var(--muted) / 0.4);
+  padding: 2rem 1rem;
+  text-align: center;
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.dropzone:hover,
+.dropzone:focus-visible {
+  outline: none;
+  border-color: hsl(var(--primary) / 0.6);
+  background-color: hsl(var(--muted) / 0.7);
+}
+
+.dragging {
+  border-color: hsl(var(--primary));
+  background-color: hsl(var(--muted) / 0.8);
+}
+
+.iconCircle {
+  margin: 0 auto 0.5rem;
+  display: grid;
+  height: 2.5rem;
+  width: 2.5rem;
+  place-items: center;
+  border-radius: 9999px;
+  border: 1px solid hsl(var(--border));
+  background-color: hsl(var(--card));
+  color: hsl(var(--foreground));
+  box-shadow: var(--shadow-sm);
+}
+
+.prompt {
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.browse {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.hint {
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+  color: hsl(var(--muted-foreground));
+}

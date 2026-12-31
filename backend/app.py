@@ -19,8 +19,8 @@ import pyodbc
 
 from calculator import calculate_invoice
 from config import (
+    FRONTEND_DIST_DIR,
     HOSPITALS,
-    INDEX_HTML_PATH,
     MAX_FILE_SIZE,
     UPLOADS_DIR,
     get_gemini_api_key,
@@ -38,6 +38,18 @@ from errors import (
 )
 from gemini_extractor import extract_invoice_with_gemini
 from validators import get_extension, safe_filename, validate_claim_payload, validate_file_signature
+
+
+_MIME_OVERRIDES = {
+    ".js": "application/javascript; charset=utf-8",
+    ".mjs": "application/javascript; charset=utf-8",
+    ".css": "text/css; charset=utf-8",
+    ".html": "text/html; charset=utf-8",
+    ".json": "application/json; charset=utf-8",
+    ".svg": "image/svg+xml",
+    ".wasm": "application/wasm",
+    ".ico": "image/x-icon",
+}
 
 
 class ClaimRequestHandler(BaseHTTPRequestHandler):
@@ -112,20 +124,45 @@ class ClaimRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         self.handle_request(self._dispatch_get)
 
+    def send_file(self, target: Path, cache_control: str | None = None) -> None:
+        ext = target.suffix.lower()
+        mime_type = _MIME_OVERRIDES.get(ext) or mimetypes.guess_type(str(target))[0] or "application/octet-stream"
+        data = target.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", mime_type)
+        self.send_header("Content-Length", str(len(data)))
+        if cache_control:
+            self.send_header("Cache-Control", cache_control)
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _serve_frontend(self, path: str) -> bool:
+        dist_root = FRONTEND_DIST_DIR.resolve()
+        dist_index = dist_root / "index.html"
+
+        if dist_index.is_file():
+            if path in ("/", "/index.html"):
+                self.send_file(dist_index, cache_control="no-cache")
+                return True
+            rel = path.lstrip("/")
+            if rel and not rel.startswith("api/"):
+                candidate = (dist_root / rel).resolve()
+                if dist_root in candidate.parents and candidate.is_file():
+                    self.send_file(candidate)
+                    return True
+                # SPA fallback for client routes (skip paths with file extensions)
+                if "." not in Path(rel).name:
+                    self.send_file(dist_index, cache_control="no-cache")
+                    return True
+        return False
+
     def _dispatch_get(self) -> None:
         path = urlparse(self.path).path
 
-        # Serve single-file index.html
-        if path in ("/", "/index.html"):
-            if not INDEX_HTML_PATH.is_file():
-                raise NotFoundError("index.html not found.")
-            data = INDEX_HTML_PATH.read_bytes()
-            self.send_response(HTTPStatus.OK)
-            self.send_header("Content-Type", "text/html; charset=utf-8")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
-            return
+        if not path.startswith("/api/"):
+            if self._serve_frontend(path):
+                return
+            raise NotFoundError(f"Resource '{path}' not found.")
 
         if path == "/api/health":
             self.send_json(
